@@ -1,0 +1,104 @@
+"""Explainable research novelty and readiness scoring engine."""
+
+import re
+from typing import Any, Dict, List, Optional
+
+
+WORD_RE = re.compile(r"[a-zA-Z]{2,}")
+
+METHOD_KEYWORDS = {
+    "algorithm", "architecture", "benchmark", "baseline", "classification",
+    "clustering", "dataset", "deep", "embedding", "empirical", "evaluation",
+    "experiment", "framework", "hybrid", "lstm", "model", "neural", "nlp",
+    "optimization", "pipeline", "regression", "rf", "svm", "tfidf", "transformer",
+    "validation", "cross-validation",
+}
+
+EVAL_KEYWORDS = {
+    "accuracy", "auc", "bleu", "precision", "recall", "f1", "latency",
+    "mae", "rmse", "metric", "metrics", "ablation", "baseline", "comparison",
+    "survey", "usability", "error", "benchmark",
+}
+
+
+def analyze_novelty(
+    title: str,
+    domain: str,
+    abstract: str,
+    problem_statement: str,
+    methodology: Optional[str],
+    duplication_result: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Compute transparent novelty, methodology readiness, and research gap suggestions."""
+    combined = " ".join(part for part in [title, domain, abstract, problem_statement, methodology or ""] if part)
+    tokens = [t.lower() for t in WORD_RE.findall(combined)]
+    unique_tokens = set(tokens)
+    word_count = len(tokens)
+    lexical_diversity = round((len(unique_tokens) / word_count) * 100.0, 2) if word_count else 0.0
+
+    has_methodology = bool(methodology and len(methodology.strip()) >= 30)
+    method_hits = sorted(unique_tokens & METHOD_KEYWORDS)
+    eval_hits = sorted(unique_tokens & EVAL_KEYWORDS)
+
+    # Component scores (0-100) computed transparently from observable text features
+    specificity_score = min(100.0, round((word_count / 180.0) * 60.0 + (lexical_diversity * 0.6), 2))
+    methodology_score = min(
+        100.0,
+        round((40.0 if has_methodology else 10.0) + min(40.0, len(method_hits) * 8.0) + min(20.0, len(eval_hits) * 10.0), 2),
+    )
+
+    compared_count = int(duplication_result.get("compared_count", 0))
+    dup_score = float(duplication_result.get("duplication_score", 0.0))
+
+    if compared_count > 0:
+        corpus_uniqueness_score: Optional[float] = round(max(0.0, 100.0 - dup_score), 2)
+        novelty_score = round(
+            (corpus_uniqueness_score * 0.55) + (methodology_score * 0.25) + (specificity_score * 0.20),
+            2,
+        )
+        basis = f"Combined corpus uniqueness ({corpus_uniqueness_score}%) against {compared_count} record(s) with methodological specificity."
+    else:
+        corpus_uniqueness_score = None
+        novelty_score = round((methodology_score * 0.55) + (specificity_score * 0.45), 2)
+        basis = "Evaluated from structural originality & methodological specificity (no corpus records available yet for cross-project novelty comparison)."
+
+    recommendations: List[str] = []
+    if compared_count == 0:
+        recommendations.append(
+            "Add more projects or reference records in dataset/ to enable cross-project corpus novelty benchmarking."
+        )
+    elif dup_score >= 45.0:
+        top_match = (duplication_result.get("matches") or [{}])[0]
+        recommendations.append(
+            f"High overlap detected with '{top_match.get('title', 'existing work')}' ({dup_score}%). Clarify your distinct research contribution or dataset."
+        )
+
+    if not has_methodology:
+        recommendations.append(
+            "Expand the methodology section (>= 30 characters) detailing models, architecture, or experimental workflow."
+        )
+    if not eval_hits:
+        recommendations.append(
+            "Specify concrete evaluation metrics (e.g., F1-score, RMSE, accuracy, ablation baselines, or user study metrics)."
+        )
+    if word_count < 80:
+        recommendations.append(
+            "Provide a richer abstract and problem statement (80+ words) to improve analytical depth."
+        )
+    if not recommendations:
+        recommendations.append(
+            "Strong structural framing: clearly states problem, methodology, and measurable evaluation criteria."
+        )
+
+    return {
+        "novelty_score": novelty_score,
+        "corpus_uniqueness_score": corpus_uniqueness_score,
+        "methodology_readiness_score": methodology_score,
+        "specificity_score": specificity_score,
+        "lexical_diversity_percent": lexical_diversity,
+        "detected_methods": method_hits[:10],
+        "detected_evaluation_terms": eval_hits[:10],
+        "corpus_compared": compared_count > 0,
+        "basis": basis,
+        "recommendations": recommendations,
+    }

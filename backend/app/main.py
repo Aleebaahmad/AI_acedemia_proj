@@ -1,30 +1,128 @@
+"""FastAPI application entrypoint for AcademiaIQ."""
 
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+import logging
+
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy.orm import Session
+
+from app.api.analysis import router as analysis_router
+from app.api.auth import router as auth_router
+from app.api.dashboard import router as dashboard_router
+from app.api.feedback import router as feedback_router
+from app.api.papers import router as papers_router
+from app.api.projects import router as projects_router
+from app.api.reports import router as reports_router
+from app.core.config import settings
+from app.database.session import get_db, init_db
+from app.services.corpus_helper import build_reference_corpus
+
+
+logger = logging.getLogger("academia_iq")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Initialize database tables on application startup."""
+    init_db()
+    yield
+
 
 app = FastAPI(
     title="AcademiaIQ API",
-    description="AI-powered academic intelligence platform",
-    version="1.0.0"
+    description="AI-powered academic intelligence, novelty, duplication, and research report platform",
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=settings.allowed_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-@app.get("/")
-def home():
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+    """Return structured JSON errors without leaking internal stack traces."""
+    logger.exception("Unhandled error in AcademiaIQ API: %s", exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected internal server error occurred."},
+    )
+
+
+@app.get("/", response_model=None)
+def home(request: Request):
+    """Serve an informative status page to browsers or JSON metadata to API clients."""
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        frontend_url = settings.allowed_origins_list[0] if settings.allowed_origins_list else "http://localhost:5173"
+        html = f"""<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AcademiaIQ API</title>
+    <style>
+      body {{ font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }}
+      .card {{ max-width: 720px; margin: 2rem auto; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 2rem; }}
+      h1 {{ margin: 0 0 0.5rem; color: #60a5fa; }}
+      p {{ color: #cbd5e1; line-height: 1.6; }}
+      .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 1.5rem; }}
+      a {{ display: block; text-decoration: none; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: 0.85rem 1rem; border-radius: 10px; font-weight: 600; }}
+      a:hover {{ border-color: #60a5fa; color: #ffffff; }}
+      .meta {{ margin-top: 1.5rem; font-size: 0.875rem; color: #94a3b8; }}
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>AcademiaIQ API</h1>
+      <p>FastAPI backend is running. Use the links below to inspect interactive API documentation, check live health status, or open the React frontend.</p>
+      <div class="grid">
+        <a href="/docs">Swagger UI (/docs)</a>
+        <a href="/redoc">ReDoc (/redoc)</a>
+        <a href="/health">Health Check (/health)</a>
+        <a href="{frontend_url}">Open Frontend App</a>
+      </div>
+      <div class="meta">
+        Database backend: <strong>{settings.database_backend}</strong> &middot;
+        Supabase Auth: <strong>{"configured" if settings.supabase_configured else "not configured (local JWT active)"}</strong>
+      </div>
+    </div>
+  </body>
+</html>"""
+        return HTMLResponse(content=html)
+
     return {
-        "message": "Welcome to AcademiaIQ API"
+        "message": "Welcome to AcademiaIQ API",
+        "docs": "/docs",
+        "health": "/health",
+        "version": "1.0.0",
     }
 
+
 @app.get("/health")
-def health():
+def health(db: Session = Depends(get_db)):
+    """Report runtime health and safe non-secret integration status."""
+    corpus_records = len(build_reference_corpus(db))
     return {
         "status": "running",
-        "project": "AcademiaIQ"
+        "project": "AcademiaIQ",
+        "database_backend": settings.database_backend,
+        "supabase_configured": settings.supabase_configured,
+        "corpus_records": corpus_records,
     }
+
+
+app.include_router(auth_router)
+app.include_router(projects_router)
+app.include_router(dashboard_router)
+app.include_router(feedback_router)
+app.include_router(analysis_router)
+app.include_router(papers_router)
+app.include_router(reports_router)

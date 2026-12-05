@@ -1,25 +1,48 @@
-import { useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import Layout from "./components/Layout";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { AuthProvider } from "./context/AuthContext";
+import AnalyzePage from "./pages/AnalyzePage";
+import { AuthCallbackPage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import DashboardPage from "./pages/DashboardPage";
+import FeedbackPage from "./pages/FeedbackPage";
+import HomePage from "./pages/HomePage";
+import PapersPage from "./pages/PapersPage";
+import ProjectDetailPage from "./pages/ProjectDetailPage";
+import ProjectsPage from "./pages/ProjectsPage";
+import ReportsPage from "./pages/ReportsPage";
+
 function App() {
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center">
-      <h1 className="text-5xl font-bold text-blue-400">
-        AcademiaIQ
-      </h1>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
-      <p className="mt-4 text-lg text-slate-300">
-        AI-Powered FYP Novelty and Duplication Detection Platform
-      </p>
+          <Route
+            element={
+              <ProtectedRoute>
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="/analyze" element={<AnalyzePage />} />
+            <Route path="/papers" element={<PapersPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/feedback" element={<FeedbackPage />} />
+          </Route>
 
-      <div className="mt-8 rounded-xl border border-slate-700 bg-slate-900 p-6">
-        <h2 className="text-xl font-semibold">
-          Welcome to AcademiaIQ
-        </h2>
-        <p className="mt-2 text-slate-400">
-          Your research intelligence platform starts here.
-        </p>
-      </div>
-    </div>
-  )
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
 }
 
-export default App
+export default App;

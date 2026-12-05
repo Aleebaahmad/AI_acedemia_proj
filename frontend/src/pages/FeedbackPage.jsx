@@ -1,0 +1,178 @@
+import { useEffect, useState } from "react";
+import { feedbackApi, projectsApi } from "../services/api";
+
+export default function FeedbackPage() {
+  const [items, setItems] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [form, setForm] = useState({
+    project_id: "",
+    category: "general",
+    rating: 5,
+    comment: "",
+  });
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    Promise.all([feedbackApi.list(), projectsApi.list()])
+      .then(([fbList, projList]) => {
+        setItems(fbList);
+        setProjects(projList);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setSuccess("");
+    try {
+      const created = await feedbackApi.submit({
+        project_id: form.project_id ? Number(form.project_id) : null,
+        category: form.category,
+        rating: Number(form.rating),
+        comment: form.comment,
+      });
+      setItems((prev) => [created, ...prev]);
+      setForm({ project_id: "", category: "general", rating: 5, comment: "" });
+      setSuccess("Feedback saved.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-white">Researcher &amp; Advisor Feedback</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Record qualitative review notes on novelty assessments, duplication matches, or platform
+          usability. Linked project notes are automatically included in generated reports.
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+          {success}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              Project (Optional)
+            </label>
+            <select
+              value={form.project_id}
+              onChange={(e) => setForm({ ...form, project_id: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+            >
+              <option value="">General Platform</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">Category</label>
+            <select
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+            >
+              <option value="general">General</option>
+              <option value="novelty">Novelty Scoring</option>
+              <option value="duplication">Duplication Check</option>
+              <option value="paper">Paper Analysis</option>
+              <option value="ui">UI / UX</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">Rating (1–5)</label>
+            <select
+              value={form.rating}
+              onChange={(e) => setForm({ ...form, rating: Number(e.target.value) })}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+            >
+              {[5, 4, 3, 2, 1].map((r) => (
+                <option key={r} value={r}>
+                  {r} / 5
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-slate-300 mb-1.5">Review Comment *</label>
+          <textarea
+            required
+            minLength={3}
+            rows={3}
+            value={form.comment}
+            onChange={(e) => setForm({ ...form, comment: e.target.value })}
+            placeholder="Record advisor review notes, methodology suggestions, or evaluation feedback..."
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
+          />
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60 cursor-pointer"
+          >
+            {submitting ? "Submitting..." : "Save Feedback"}
+          </button>
+        </div>
+      </form>
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
+          Loading feedback history...
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/50 p-8 text-center text-sm text-slate-400">
+          No feedback entries recorded yet.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-1.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="rounded bg-slate-800 px-2 py-0.5 font-medium text-blue-300">
+                  {item.category}
+                </span>
+                <span className="text-amber-300 font-semibold">Rating: {item.rating}/5</span>
+              </div>
+              <p className="text-sm text-slate-200">{item.comment}</p>
+              <div className="text-[11px] text-slate-500">
+                {new Date(item.created_at).toLocaleString()}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

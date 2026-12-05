@@ -1,0 +1,129 @@
+"""Research paper file extraction (PDF/TXT/MD), section detection, and similarity check."""
+
+import io
+import re
+from typing import Any, Dict, List
+
+from fastapi import HTTPException, status
+from pypdf import PdfReader
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+from app.services.duplication_engine import analyze_duplication
+from app.services.sentiment_engine import analyze_academic_quality
+
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+
+SECTION_PATTERNS = [
+    ("Abstract", re.compile(r"\babstract\b", re.IGNORECASE)),
+    ("Introduction", re.compile(r"\bintroduction\b", re.IGNORECASE)),
+    ("Literature Review", re.compile(r"\b(literature review|related work|background)\b", re.IGNORECASE)),
+    ("Methodology", re.compile(r"\b(methodology|methods|proposed system|approach|architecture)\b", re.IGNORECASE)),
+    ("Results & Evaluation", re.compile(r"\b(results|evaluation|experiments|findings)\b", re.IGNORECASE)),
+    ("Conclusion", re.compile(r"\b(conclusion|future work|summary)\b", re.IGNORECASE)),
+    ("References", re.compile(r"\b(references|bibliography)\b", re.IGNORECASE)),
+]
+
+
+def extract_document_text(filename: str, content: bytes) -> Dict[str, Any]:
+    """Validate uploaded paper bytes and extract plain text + page count."""
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds maximum allowed size of 10 MB.",
+        )
+
+    lower_name = (filename or "").lower()
+    if lower_name.endswith(".pdf"):
+        if not content.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid PDF header. Please upload a valid PDF document.",
+            )
+        try:
+            reader = PdfReader(io.BytesIO(content))
+            pages_text = [(page.extract_text() or "").strip() for page in reader.pages]
+            text = "\n\n".join(p for p in pages_text if p)
+            return {"file_type": "pdf", "page_count": len(reader.pages), "text": text}
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unable to parse PDF text: {exc}",
+            ) from exc
+
+    if lower_name.endswith(".txt") or lower_name.endswith(".md"):
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            text = content.decode("latin-1", errors="replace")
+        file_type = "md" if lower_name.endswith(".md") else "txt"
+        approx_pages = max(1, (len(text.split()) + 449) // 450)
+        return {"file_type": file_type, "page_count": approx_pages, "text": text}
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Unsupported file type. Supported formats: .pdf, .txt, .md",
+    )
+
+
+def extract_top_keywords(text: str, limit: int = 10) -> List[str]:
+    """Extract top TF-IDF terms from the uploaded document."""
+    cleaned = text.strip()
+    if len(cleaned.split()) < 5:
+        return []
+    try:
+        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=300)
+        matrix = vectorizer.fit_transform([cleaned])
+        scores = matrix.toarray().flatten()
+        terms = vectorizer.get_feature_names_out()
+        ranked_indices = scores.argsort()[::-1][:limit]
+        return [str(terms[i]) for i in ranked_indices if scores[i] > 0]
+    except ValueError:
+        return []
+
+
+def analyze_paper_document(
+    filename: str,
+    content: bytes,
+    corpus_items: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Extract text, detect sections, extract keywords, and run duplication & clarity checks."""
+    extracted = extract_document_text(filename, content)
+    text = extracted["text"].strip()
+    if len(text.split()) < 10:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Document contains insufficient extractable text (minimum 10 words required).",
+        )
+
+    detected_sections = [name for name, pattern in SECTION_PATTERNS if pattern.search(text)]
+    top_keywords = extract_top_keywords(text, limit=12)
+    duplication = analyze_duplication(filename, text[:15000], corpus_items)
+    quality = analyze_academic_quality(text[:15000], title=filename)
+
+    missing_sections = [
+        name for name, _ in SECTION_PATTERNS if name not in detected_sections
+    ]
+
+    return {
+        "file_type": extracted["file_type"],
+        "page_count": extracted["page_count"],
+        "word_count": quality["word_count"],
+        "detected_sections": detected_sections,
+        "missing_sections": missing_sections,
+        "top_keywords": top_keywords,
+        "duplication_score": duplication["duplication_score"],
+        "matched_projects": duplication["matches"],
+        "summary_notes": {
+            "clarity_score": quality["clarity_score"],
+            "tone_label": quality["tone_label"],
+            "sentence_count": quality["sentence_count"],
+            "average_sentence_length": quality["average_sentence_length"],
+            "suggestions": quality["suggestions"],
+            "corpus_compared_count": duplication["compared_count"],
+            "duplication_note": duplication["note"],
+            "missing_sections": missing_sections,
+        },
+    }
