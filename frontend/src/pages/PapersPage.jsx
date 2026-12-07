@@ -41,6 +41,7 @@ export default function PapersPage() {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm("Delete this paper analysis record?")) return;
     try {
       await papersApi.remove(id);
       setPapers((prev) => prev.filter((p) => p.id !== id));

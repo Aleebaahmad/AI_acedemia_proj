@@ -75,7 +75,7 @@ export default function AnalysisResultsPanel({ analysis }) {
         <h3 className="text-base font-semibold text-white">Novelty &amp; Research Readiness</h3>
         <p className="text-sm text-slate-300">{novelty?.basis}</p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
             <div className="text-slate-400">Methodology Readiness</div>
             <div className="mt-1 text-base font-semibold text-slate-100">
@@ -86,6 +86,18 @@ export default function AnalysisResultsPanel({ analysis }) {
             <div className="text-slate-400">Lexical Diversity</div>
             <div className="mt-1 text-base font-semibold text-slate-100">
               {novelty?.lexical_diversity_percent ?? "—"}%
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+            <div className="text-slate-400">Objective Clarity</div>
+            <div className="mt-1 text-base font-semibold text-slate-100">
+              {novelty?.objective_clarity_score ?? "—"}%
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+            <div className="text-slate-400">Feasibility</div>
+            <div className="mt-1 text-base font-semibold text-slate-100">
+              {novelty?.feasibility_score ?? "—"}%
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">

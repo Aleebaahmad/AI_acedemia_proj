@@ -175,6 +175,11 @@ export default function AnalyzePage() {
         </div>
       </form>
 
+      {result && (
+        <p className="rounded-lg border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-400">
+          Scores are transparent heuristic estimates based on this application&apos;s TF-IDF, lexical, and academic-structure rules, not scientific validation or legal plagiarism findings.
+        </p>
+      )}
       <AnalysisResultsPanel analysis={result} />
     </div>
   );

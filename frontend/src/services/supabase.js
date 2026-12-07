@@ -2,12 +2,12 @@
  * Supabase Auth GoTrue REST helpers & callback parser (no private keys stored on client).
  */
 
-export function getFrontendSupabaseConfig(backendConfig) {
+export function getFrontendSupabaseConfig(_backendConfig) {
   const envUrl = (import.meta.env.VITE_SUPABASE_URL || "").trim();
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || "").trim();
 
-  const url = envUrl || backendConfig?.supabase_url || "";
-  const anonKey = envKey || backendConfig?.supabase_anon_key || "";
+  const url = envUrl;
+  const anonKey = envKey;
 
   return {
     enabled: Boolean(url && anonKey),

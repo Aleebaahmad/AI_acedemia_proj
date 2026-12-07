@@ -3,8 +3,7 @@
  */
 
 const ENV_API = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/$/, "");
-export const API_BASE_URL =
-  ENV_API || (import.meta.env.DEV ? "" : "http://127.0.0.1:8000");
+export const API_BASE_URL = ENV_API || "";
 
 const TOKEN_STORAGE_KEY = "academia_iq_token";
 

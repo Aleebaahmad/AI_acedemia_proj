@@ -25,7 +25,9 @@ logger = logging.getLogger("academia_iq")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Initialize database tables on application startup."""
+    """Initialize database tables and reject unsafe production defaults."""
+    if settings.APP_ENV.strip().lower() == "production" and settings.has_insecure_default_secret:
+        raise RuntimeError("APP_SECRET_KEY must be explicitly configured when APP_ENV=production.")
     init_db()
     yield
 

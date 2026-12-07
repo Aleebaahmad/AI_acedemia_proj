@@ -66,6 +66,7 @@ export default function ReportsPage() {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm("Delete this generated report?")) return;
     try {
       await reportsApi.remove(id);
       const remaining = reports.filter((r) => r.id !== id);

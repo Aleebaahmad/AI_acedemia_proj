@@ -56,6 +56,11 @@ class Settings(BaseSettings):
         return bool(self.SUPABASE_URL.strip() and self.SUPABASE_ANON_KEY.strip())
 
     @property
+    def has_insecure_default_secret(self) -> bool:
+        """Identify the bundled development secret before production startup."""
+        return self.APP_SECRET_KEY == "academia-iq-local-dev-secret-change-in-production"
+
+    @property
     def allowed_origins_list(self) -> List[str]:
         """Parse comma-separated CORS origins cleanly."""
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]

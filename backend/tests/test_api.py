@@ -6,12 +6,13 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app.database.base import Base
 from app.database.session import get_db
 from app.main import app
+from app.services.duplication_engine import analyze_duplication
 
 
 @pytest.fixture()
@@ -20,6 +21,13 @@ def client():
     fd, db_path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
     test_engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+
+    @event.listens_for(test_engine, "connect")
+    def enable_foreign_keys(dbapi_connection, _):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
 
@@ -86,6 +94,8 @@ def test_auth_lifecycle_and_config_security(client: TestClient):
     cfg_data = cfg.json()
     assert cfg_data["local_auth_enabled"] is True
     assert "APP_SECRET_KEY" not in str(cfg_data)
+    assert "supabase_url" not in cfg_data
+    assert "supabase_anon_key" not in cfg_data
 
     assert client.get("/api/v1/auth/me").status_code == 401
 
@@ -175,6 +185,8 @@ def test_full_research_workflow_projects_papers_reports_feedback(client: TestCli
     )
     assert quick.status_code == 200
     assert "duplication" in quick.json() and "novelty" in quick.json() and "quality" in quick.json()
+    assert "objective_clarity_score" in quick.json()["novelty"]
+    assert "feasibility_score" in quick.json()["novelty"]
 
     # 5. Upload paper analysis (.txt and invalid .exe)
     bad_upload = client.post(
@@ -233,3 +245,92 @@ def test_full_research_workflow_projects_papers_reports_feedback(client: TestCli
     assert dash_data["total_papers"] == 1
     assert dash_data["total_reports"] == 1
     assert dash_data["corpus_size"] >= 2
+
+
+def test_duplication_normalization_detects_overlap_and_rejects_unrelated_text():
+    corpus = [
+        {
+            "id": "ref-1",
+            "title": "Federated Medical Imaging Diagnostics",
+            "domain": "Healthcare AI",
+            "text": "We evaluate federated neural networks for privacy preserving chest radiograph classification using AUC and F1-score.",
+            "source": "dataset/test.json",
+        }
+    ]
+
+    exact = analyze_duplication(
+        "Federated Medical Imaging Diagnostics",
+        "We evaluate federated neural networks for privacy preserving chest radiograph classification using AUC and F1-score.",
+        corpus,
+    )
+    unrelated = analyze_duplication(
+        "Oceanic Marine Biodiversity Mapping",
+        "Satellite remote sensing measures coral reef species diversity across coastal ecosystems.",
+        corpus,
+    )
+
+    assert exact["duplication_score"] > 90.0
+    assert len(exact["matches"]) >= 1
+    assert unrelated["duplication_score"] < 25.0
+
+
+def test_project_delete_preserves_unowned_records_and_cascades_reports(client: TestClient):
+    headers = _register_and_headers(client, "owner@edu.org", "Owner")
+
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "title": "Cascade and Link Integrity Test",
+            "domain": "Database Reliability",
+            "abstract": "A sufficiently detailed abstract for testing project deletion integrity.",
+            "problem_statement": "Verify that project deletion does not destroy independent paper and feedback records.",
+            "methodology": "Use isolated SQLite foreign-key constraints and an end-to-end API workflow.",
+        },
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    paper = client.post(
+        "/api/v1/papers/upload",
+        headers=headers,
+        data={"project_id": str(project_id)},
+        files={
+            "file": (
+                "linked.txt",
+                b"Abstract\nThis linked document contains enough extractable text for paper integrity testing.",
+                "text/plain",
+            )
+        },
+    )
+    assert paper.status_code == 201, paper.text
+
+    feedback = client.post(
+        "/api/v1/feedback",
+        headers=headers,
+        json={
+            "project_id": project_id,
+            "category": "general",
+            "rating": 4,
+            "comment": "Preserve this feedback if the project is deleted.",
+        },
+    )
+    assert feedback.status_code == 201, feedback.text
+
+    report = client.post(f"/api/v1/reports/generate/{project_id}", headers=headers)
+    assert report.status_code == 201, report.text
+
+    deleted = client.delete(f"/api/v1/projects/{project_id}", headers=headers)
+    assert deleted.status_code == 204
+
+    paper_after = client.get("/api/v1/papers", headers=headers)
+    assert paper_after.status_code == 200
+    assert paper_after.json()[0]["project_id"] is None
+
+    feedback_after = client.get("/api/v1/feedback", headers=headers)
+    assert feedback_after.status_code == 200
+    assert feedback_after.json()[0]["project_id"] is None
+
+    reports_after = client.get("/api/v1/reports", headers=headers)
+    assert reports_after.status_code == 200
+    assert reports_after.json() == []

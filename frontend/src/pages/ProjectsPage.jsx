@@ -54,6 +54,7 @@ export default function ProjectsPage() {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm("Delete this research project? Linked reports will also be deleted.")) return;
     try {
       await projectsApi.remove(id);
       setProjects((prev) => prev.filter((p) => p.id !== id));

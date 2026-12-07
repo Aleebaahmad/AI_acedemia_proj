@@ -47,11 +47,11 @@ def extract_document_text(filename: str, content: bytes) -> Dict[str, Any]:
             pages_text = [(page.extract_text() or "").strip() for page in reader.pages]
             text = "\n\n".join(p for p in pages_text if p)
             return {"file_type": "pdf", "page_count": len(reader.pages), "text": text}
-        except Exception as exc:
+        except Exception:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unable to parse PDF text: {exc}",
-            ) from exc
+                detail="Unable to parse PDF text. The file may be encrypted or contain no extractable text.",
+            )
 
     if lower_name.endswith(".txt") or lower_name.endswith(".md"):
         try:
@@ -94,7 +94,7 @@ def analyze_paper_document(
     text = extracted["text"].strip()
     if len(text.split()) < 10:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Document contains insufficient extractable text (minimum 10 words required).",
         )
 

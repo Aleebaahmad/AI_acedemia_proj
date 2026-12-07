@@ -31,8 +31,6 @@ def get_auth_config() -> AuthConfigOut:
     return AuthConfigOut(
         local_auth_enabled=True,
         supabase_enabled=settings.supabase_configured,
-        supabase_url=settings.SUPABASE_URL.strip() or None,
-        supabase_anon_key=settings.SUPABASE_ANON_KEY.strip() or None,
         database_backend=settings.database_backend,
     )
 

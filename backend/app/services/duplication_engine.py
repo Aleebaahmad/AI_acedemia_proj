@@ -12,11 +12,24 @@ from sklearn.metrics.pairwise import cosine_similarity
 from app.core.config import DATASET_DIR
 
 
-TOKEN_RE = re.compile(r"[a-zA-Z0-9]{3,}")
+TOKEN_RE = re.compile(r"[a-z0-9]+(?:[-'][a-z0-9]+)*")
+
+ENGLISH_STOPWORDS = {
+    "the", "and", "that", "with", "from", "this", "into", "were", "was",
+    "are", "for", "our", "has", "have", "will", "their", "which", "can",
+}
+
+
+def normalize_text(text: str) -> str:
+    """Normalize whitespace, punctuation, case, and common filler terms."""
+    normalized = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    tokens = [token for token in normalized.split() if len(token) >= 3 and token not in ENGLISH_STOPWORDS]
+    return " ".join(tokens)
 
 
 def _tokenize(text: str) -> set[str]:
-    return set(TOKEN_RE.findall(text.lower()))
+    normalized = normalize_text(text)
+    return set(TOKEN_RE.findall(normalized))
 
 
 def load_local_dataset_records(dataset_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
@@ -84,7 +97,7 @@ def analyze_duplication(
     top_k: int = 5,
 ) -> Dict[str, Any]:
     """Compare target text against real database/dataset corpus using TF-IDF cosine similarity."""
-    cleaned_target = f"{target_title} {target_text}".strip()
+    cleaned_target = normalize_text(f"{target_title} {target_text}")
     valid_corpus = [item for item in corpus_items if str(item.get("text", "")).strip()]
 
     if not valid_corpus:
@@ -100,7 +113,10 @@ def analyze_duplication(
             ),
         }
 
-    documents = [cleaned_target] + [f"{item.get('title', '')} {item['text']}" for item in valid_corpus]
+    documents = [cleaned_target] + [
+        normalize_text(f"{item.get('title', '')} {item['text']}")
+        for item in valid_corpus
+    ]
     vectorizer = TfidfVectorizer(
         stop_words="english",
         ngram_range=(1, 2),

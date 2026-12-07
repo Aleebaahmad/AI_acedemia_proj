@@ -38,8 +38,6 @@ class AuthResponse(BaseModel):
 class AuthConfigOut(BaseModel):
     local_auth_enabled: bool = True
     supabase_enabled: bool = False
-    supabase_url: Optional[str] = None
-    supabase_anon_key: Optional[str] = None
     database_backend: str
 
 

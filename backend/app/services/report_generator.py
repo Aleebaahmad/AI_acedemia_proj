@@ -69,6 +69,8 @@ def build_project_report(
     if novelty:
         lines.append(f"- **Assessment Basis:** {novelty.get('basis', 'N/A')}")
         lines.append(f"- **Methodology Readiness:** {novelty.get('methodology_readiness_score', 'N/A')}%")
+        lines.append(f"- **Objective Clarity:** {novelty.get('objective_clarity_score', 'N/A')}%")
+        lines.append(f"- **Feasibility:** {novelty.get('feasibility_score', 'N/A')}%")
         lines.append(f"- **Lexical Diversity:** {novelty.get('lexical_diversity_percent', 'N/A')}%")
         if recommendations:
             lines.append("- **Actionable Recommendations:**")

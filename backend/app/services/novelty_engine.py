@@ -20,6 +20,16 @@ EVAL_KEYWORDS = {
     "survey", "usability", "error", "benchmark",
 }
 
+OBJECTIVE_KEYWORDS = {
+    "aim", "goal", "objective", "objectives", "purpose", "contribution",
+    "expected", "hypothesis", "research question",
+}
+
+FEASIBILITY_KEYWORDS = {
+    "dataset", "data", "baseline", "sample", "participant", "hardware",
+    "budget", "timeline", "resource", "resources", "deployment", "prototype",
+}
+
 
 def analyze_novelty(
     title: str,
@@ -39,6 +49,8 @@ def analyze_novelty(
     has_methodology = bool(methodology and len(methodology.strip()) >= 30)
     method_hits = sorted(unique_tokens & METHOD_KEYWORDS)
     eval_hits = sorted(unique_tokens & EVAL_KEYWORDS)
+    objective_hits = sorted(token for token in OBJECTIVE_KEYWORDS if token in combined.lower())
+    feasibility_hits = sorted(token for token in FEASIBILITY_KEYWORDS if token in combined.lower())
 
     # Component scores (0-100) computed transparently from observable text features
     specificity_score = min(100.0, round((word_count / 180.0) * 60.0 + (lexical_diversity * 0.6), 2))
@@ -46,6 +58,8 @@ def analyze_novelty(
         100.0,
         round((40.0 if has_methodology else 10.0) + min(40.0, len(method_hits) * 8.0) + min(20.0, len(eval_hits) * 10.0), 2),
     )
+    objective_score = min(100.0, round(35.0 if objective_hits else 10.0 + 15.0 * len(objective_hits), 2))
+    feasibility_score = min(100.0, round(30.0 if has_methodology else 10.0 + 10.0 * len(feasibility_hits), 2))
 
     compared_count = int(duplication_result.get("compared_count", 0))
     dup_score = float(duplication_result.get("duplication_score", 0.0))
@@ -63,6 +77,14 @@ def analyze_novelty(
         basis = "Evaluated from structural originality & methodological specificity (no corpus records available yet for cross-project novelty comparison)."
 
     recommendations: List[str] = []
+    if not objective_hits:
+        recommendations.append(
+            "State explicit research objectives or expected contributions so reviewers can distinguish the aim from the problem statement."
+        )
+    if not feasibility_hits:
+        recommendations.append(
+            "Add feasibility details such as available data, resources, prototype scope, timeline, or deployment constraints."
+        )
     if compared_count == 0:
         recommendations.append(
             "Add more projects or reference records in dataset/ to enable cross-project corpus novelty benchmarking."
@@ -94,6 +116,10 @@ def analyze_novelty(
         "novelty_score": novelty_score,
         "corpus_uniqueness_score": corpus_uniqueness_score,
         "methodology_readiness_score": methodology_score,
+        "objective_clarity_score": objective_score,
+        "feasibility_score": feasibility_score,
+        "detected_objective_terms": objective_hits,
+        "detected_feasibility_terms": feasibility_hits,
         "specificity_score": specificity_score,
         "lexical_diversity_percent": lexical_diversity,
         "detected_methods": method_hits[:10],
