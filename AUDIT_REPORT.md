@@ -1,5 +1,31 @@
 # AcademiaIQ Audit and Verification Report
 
+> **Final verification update (2026-12-10):** This section supersedes earlier status text where it conflicts. The repository was re-audited, critical privacy/stale-analysis/upload/auth fixes were implemented, all native delete confirmations were replaced with accessible React modals, 6 backend tests pass, the frontend production build passes, and both servers were started successfully. Browser registration, project creation, Escape cancellation, and confirmed project deletion were verified. The original proposal was not found in the repository. No real academic corpus or Supabase credentials are configured.
+
+## Final Verified Implemented Corrections
+
+- Database project records are scoped to the authenticated owner; dataset JSON/CSV records remain shared reference records.
+- Project updates invalidate cached novelty, duplication, clarity, and analysis-summary values until reanalysis.
+- Upload filenames are validated before reading, with 10 MB content-length and streamed-read limits.
+- Novelty objective and feasibility score precedence bugs were corrected.
+- External provider subjects no longer silently inherit an existing local account by email.
+- Security headers are applied by FastAPI.
+- Frontend 401 responses clear the stored token and emit a session-expired event.
+- Feedback analytics now classify sentiment and detected aspects from submitted text.
+- Authentication screens include password visibility, forgot-password, recovery callback, and logout confirmation UI.
+- Project, paper, and report deletion uses reusable React confirmation modals rather than browser-native dialogs.
+- Session-expired behavior uses a dedicated modal and success/error notifications use reusable components.
+
+## Verified Test Evidence
+
+- Backend: `6 passed`.
+- Frontend: `vite build` succeeded, 57 modules transformed.
+- Live backend: FastAPI `/health` and `/openapi.json` available on `127.0.0.1:8000`.
+- Live frontend: Vite served HTTP 200 at `127.0.0.1:5173`.
+- Live proxy: `5173/health` returned backend health JSON.
+- Live auth: registration/login and `/me` succeeded for a temporary local account; the smoke account was removed.
+
+
 ## Scope
 
 - Repository and Git state audited on 2026-12-08.
