@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { authApi, getStoredToken, setStoredToken } from "../services/api";
 import {
   getFrontendSupabaseConfig,
+  requestPasswordReset,
+  updateSupabasePassword,
   signInWithSupabase,
   signUpWithSupabase,
 } from "../services/supabase";
@@ -13,6 +15,7 @@ export function AuthProvider({ children }) {
   const [authConfig, setAuthConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [configError, setConfigError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -44,6 +47,16 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refreshSession();
   }, [refreshSession]);
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setStoredToken(null);
+      setUser(null);
+      setSessionExpired(true);
+    };
+    window.addEventListener("academia-iq:session-expired", handleSessionExpired);
+    return () => window.removeEventListener("academia-iq:session-expired", handleSessionExpired);
+  }, []);
 
   const supabaseConfig = getFrontendSupabaseConfig(authConfig);
 
@@ -95,10 +108,27 @@ export function AuthProvider({ children }) {
     return profile;
   };
 
+  const sendPasswordReset = async (email) => {
+    if (!supabaseConfig.enabled) {
+      throw new Error("Email password recovery is not configured. Contact your administrator.");
+    }
+    await requestPasswordReset(supabaseConfig, email);
+  };
+
+  const resetPassword = async (accessToken, password) => {
+    if (!supabaseConfig.enabled) {
+      throw new Error("Password reset is not configured.");
+    }
+    await updateSupabasePassword(supabaseConfig, accessToken, password);
+  };
+
   const logout = () => {
     setStoredToken(null);
     setUser(null);
+    setSessionExpired(false);
   };
+
+  const acknowledgeSessionExpired = () => setSessionExpired(false);
 
   return (
     <AuthContext.Provider
@@ -112,7 +142,11 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshSession,
+        sessionExpired,
+        acknowledgeSessionExpired,
         completeCallbackToken,
+        sendPasswordReset,
+        resetPassword,
       }}
     >
       {children}

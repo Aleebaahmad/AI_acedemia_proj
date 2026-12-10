@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { papersApi, projectsApi } from "../services/api";
+import { DeleteConfirmationModal } from "../components/Modal";
+import { ErrorNotification, SuccessNotification } from "../components/Notifications";
 
 export default function PapersPage() {
   const [papers, setPapers] = useState([]);
@@ -9,6 +11,9 @@ export default function PapersPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     Promise.all([papersApi.list(), projectsApi.list()])
@@ -40,13 +45,20 @@ export default function PapersPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this paper analysis record?")) return;
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError("");
+    setSuccess("");
     try {
-      await papersApi.remove(id);
-      setPapers((prev) => prev.filter((p) => p.id !== id));
+      await papersApi.remove(deleteTarget.id);
+      setPapers((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      setSuccess(`“${deleteTarget.filename}” was deleted successfully.`);
+      setDeleteTarget(null);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -60,11 +72,8 @@ export default function PapersPage() {
         </p>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
+      {error && <ErrorNotification message={error} onClose={() => setError("")} />}
+      {success && <SuccessNotification message={success} onClose={() => setSuccess("")} />}
 
       <form
         onSubmit={handleUpload}
@@ -144,7 +153,7 @@ export default function PapersPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleDelete(paper.id)}
+                    onClick={() => setDeleteTarget(paper)}
                     className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                   >
                     Delete
@@ -194,6 +203,16 @@ export default function PapersPage() {
           ))}
         </div>
       )}
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        itemType="Paper Analysis"
+        itemName={deleteTarget?.filename}
+        impactText="The extracted sections, keywords, overlap results, and saved analysis record will be removed."
+        loading={deleting}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

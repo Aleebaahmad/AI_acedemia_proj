@@ -14,6 +14,7 @@ const NAV_ITEMS = [
 export default function Layout() {
   const { user, authConfig, supabaseConfig, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -93,13 +94,26 @@ export default function Layout() {
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setLogoutConfirmOpen(true)}
             className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
           >
             Sign Out
           </button>
         </div>
       </aside>
+
+      {logoutConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4" role="dialog" aria-modal="true" aria-labelledby="logout-title">
+          <div className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <h2 id="logout-title" className="text-lg font-semibold text-white">Confirm sign out</h2>
+            <p className="mt-2 text-sm text-slate-400">End this session and return to the sign-in screen?</p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" onClick={() => setLogoutConfirmOpen(false)} className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800">Cancel</button>
+              <button type="button" onClick={handleLogout} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">Sign Out</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">

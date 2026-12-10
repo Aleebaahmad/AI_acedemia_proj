@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { getStoredToken, projectsApi, reportsApi } from "../services/api";
+import { DeleteConfirmationModal } from "../components/Modal";
+import { ErrorNotification, SuccessNotification } from "../components/Notifications";
 
 export default function ReportsPage() {
   const [reports, setReports] = useState([]);
@@ -9,6 +11,9 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     Promise.all([reportsApi.list(), projectsApi.list()])
@@ -65,17 +70,24 @@ export default function ReportsPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this generated report?")) return;
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError("");
+    setSuccess("");
     try {
-      await reportsApi.remove(id);
-      const remaining = reports.filter((r) => r.id !== id);
+      await reportsApi.remove(deleteTarget.id);
+      const remaining = reports.filter((r) => r.id !== deleteTarget.id);
       setReports(remaining);
-      if (activeReport?.id === id) {
+      if (activeReport?.id === deleteTarget.id) {
         setActiveReport(remaining[0] || null);
       }
+      setSuccess(`“${deleteTarget.title}” was deleted successfully.`);
+      setDeleteTarget(null);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -89,11 +101,8 @@ export default function ReportsPage() {
         </p>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
+      {error && <ErrorNotification message={error} onClose={() => setError("")} />}
+      {success && <SuccessNotification message={success} onClose={() => setSuccess("")} />}
 
       <form
         onSubmit={handleGenerate}
@@ -169,7 +178,7 @@ export default function ReportsPage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDelete(report.id);
+                      setDeleteTarget(report);
                     }}
                     className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                   >
@@ -201,6 +210,16 @@ export default function ReportsPage() {
           </div>
         </div>
       )}
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        itemType="Generated Report"
+        itemName={deleteTarget?.title}
+        impactText="The saved report content and download record will be permanently removed. The source project and related analysis remain unchanged."
+        loading={deleting}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

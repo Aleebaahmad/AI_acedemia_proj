@@ -3,6 +3,7 @@ import { feedbackApi, projectsApi } from "../services/api";
 
 export default function FeedbackPage() {
   const [items, setItems] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
   const [projects, setProjects] = useState([]);
   const [form, setForm] = useState({
     project_id: "",
@@ -16,9 +17,10 @@ export default function FeedbackPage() {
   const [success, setSuccess] = useState("");
 
   useEffect(() => {
-    Promise.all([feedbackApi.list(), projectsApi.list()])
-      .then(([fbList, projList]) => {
+    Promise.all([feedbackApi.list(), feedbackApi.analytics(), projectsApi.list()])
+      .then(([fbList, analyticsData, projList]) => {
         setItems(fbList);
+        setAnalytics(analyticsData);
         setProjects(projList);
       })
       .catch((err) => setError(err.message))
@@ -38,6 +40,8 @@ export default function FeedbackPage() {
         comment: form.comment,
       });
       setItems((prev) => [created, ...prev]);
+      const refreshedAnalytics = await feedbackApi.analytics();
+      setAnalytics(refreshedAnalytics);
       setForm({ project_id: "", category: "general", rating: 5, comment: "" });
       setSuccess("Feedback saved.");
     } catch (err) {
@@ -143,6 +147,42 @@ export default function FeedbackPage() {
           </button>
         </div>
       </form>
+
+      {analytics && analytics.feedback_count > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+            <h2 className="text-sm font-semibold text-white">Sentiment Distribution</h2>
+            <p className="mt-1 text-xs text-slate-400">{analytics.summary}</p>
+            <div className="mt-4 space-y-3">
+              {Object.entries(analytics.sentiment_distribution).map(([label, count]) => (
+                <div key={label}>
+                  <div className="flex justify-between text-xs text-slate-300 mb-1"><span className="capitalize">{label}</span><span>{count}</span></div>
+                  <div className="h-2 rounded bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-500"
+                      style={{ width: `${analytics.feedback_count ? (count / analytics.feedback_count) * 100 : 0}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+            <h2 className="text-sm font-semibold text-white">Aspect Sentiment</h2>
+            <div className="mt-4 space-y-2">
+              {Object.entries(analytics.aspect_distribution).map(([aspect, values]) => (
+                <div key={aspect} className="flex items-center justify-between rounded-lg bg-slate-950 px-3 py-2 text-xs">
+                  <span className="text-slate-300">{aspect}</span>
+                  <span className="text-slate-400">+{values.positive || 0} / -{values.negative || 0} / ={values.neutral || 0}</span>
+                </div>
+              ))}
+              {Object.keys(analytics.aspect_distribution).length === 0 && (
+                <p className="text-xs text-slate-500">No named aspects detected in the current feedback.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">

@@ -1,8 +1,9 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { SessionExpiredModal } from "./Modal";
 
 export default function ProtectedRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionExpired, acknowledgeSessionExpired } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -16,6 +17,19 @@ export default function ProtectedRoute({ children }) {
   }
 
   if (!user) {
+    if (sessionExpired) {
+      return (
+        <>
+          <SessionExpiredModal
+            open
+            onSignIn={() => {
+              acknowledgeSessionExpired();
+              window.location.assign("/login");
+            }}
+          />
+        </>
+      );
+    }
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 

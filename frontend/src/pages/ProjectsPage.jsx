@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { projectsApi } from "../services/api";
+import { DeleteConfirmationModal } from "../components/Modal";
+import { ErrorNotification, SuccessNotification } from "../components/Notifications";
 
 const INITIAL_FORM = {
   title: "",
@@ -19,6 +21,9 @@ export default function ProjectsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [search, setSearch] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [success, setSuccess] = useState("");
 
   const loadProjects = async () => {
     setLoading(true);
@@ -53,13 +58,20 @@ export default function ProjectsPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this research project? Linked reports will also be deleted.")) return;
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError("");
+    setSuccess("");
     try {
-      await projectsApi.remove(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
+      await projectsApi.remove(deleteTarget.id);
+      setProjects((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      setSuccess(`“${deleteTarget.title}” was deleted successfully.`);
+      setDeleteTarget(null);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -87,11 +99,8 @@ export default function ProjectsPage() {
         </button>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
+      {error && <ErrorNotification message={error} onClose={() => setError("")} />}
+      {success && <SuccessNotification message={success} onClose={() => setSuccess("")} />}
 
       {showForm && (
         <form
@@ -258,7 +267,7 @@ export default function ProjectsPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => handleDelete(proj.id)}
+                    onClick={() => setDeleteTarget(proj)}
                     className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                   >
                     Delete
@@ -269,6 +278,16 @@ export default function ProjectsPage() {
           ))}
         </div>
       )}
+
+      <DeleteConfirmationModal
+        open={Boolean(deleteTarget)}
+        itemType="Project"
+        itemName={deleteTarget?.title}
+        impactText="Linked reports for this project will also be deleted. Uploaded paper analyses and feedback linked to the project will be preserved but detached from it."
+        loading={deleting}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

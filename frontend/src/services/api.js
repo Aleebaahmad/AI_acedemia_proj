@@ -66,6 +66,13 @@ export async function apiRequest(path, options = {}) {
   const isJson = contentType.includes("application/json");
   const data = isJson ? await response.json() : await response.text();
 
+  if (response.status === 401) {
+    setStoredToken(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("academia-iq:session-expired"));
+    }
+  }
+
   if (!response.ok) {
     const message = isJson
       ? formatErrorDetail(data, `Request failed (${response.status})`)
@@ -134,6 +141,7 @@ export const reportsApi = {
 
 export const feedbackApi = {
   list: () => apiRequest("/api/v1/feedback"),
+  analytics: () => apiRequest("/api/v1/feedback/analytics"),
   submit: (payload) =>
     apiRequest("/api/v1/feedback", { method: "POST", body: JSON.stringify(payload) }),
 };
