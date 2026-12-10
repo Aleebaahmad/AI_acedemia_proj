@@ -168,8 +168,8 @@ def test_full_research_workflow_projects_papers_reports_feedback(client: TestCli
     )
     assert p2.status_code == 201, p2.text
     p2_data = p2.json()
-    assert p2_data["duplication_score"] > 20.0
-    assert len(p2_data["analysis_summary"]["duplication"]["matches"]) >= 1
+    assert p2_data["duplication_score"] == 0.0
+    assert p2_data["analysis_summary"]["duplication"]["compared_count"] == 0
 
     # 4. Quick idea analysis endpoint
     quick = client.post(
@@ -244,7 +244,7 @@ def test_full_research_workflow_projects_papers_reports_feedback(client: TestCli
     assert dash_data["total_projects"] == 1
     assert dash_data["total_papers"] == 1
     assert dash_data["total_reports"] == 1
-    assert dash_data["corpus_size"] >= 2
+    assert dash_data["corpus_size"] >= 1
 
 
 def test_duplication_normalization_detects_overlap_and_rejects_unrelated_text():
@@ -272,6 +272,53 @@ def test_duplication_normalization_detects_overlap_and_rejects_unrelated_text():
     assert exact["duplication_score"] > 90.0
     assert len(exact["matches"]) >= 1
     assert unrelated["duplication_score"] < 25.0
+
+
+def test_project_update_invalidates_cached_analysis_and_feedback_analytics(client: TestClient):
+    headers = _register_and_headers(client, "voice@edu.org", "Voice User")
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "title": "Aspect Sentiment Analysis for Student Feedback",
+            "domain": "Education AI",
+            "abstract": "Analyze repeated student feedback to identify aspect-level positive and negative experiences.",
+            "problem_statement": "Students need clear themes and actionable recommendations from qualitative platform feedback.",
+            "methodology": "Compare feedback terms and aspect indicators using transparent text analysis and evaluation metrics.",
+        },
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    updated = client.put(
+        f"/api/v1/projects/{project_id}",
+        headers=headers,
+        json={"title": "Roman Urdu Student Voice and Aspect Sentiment Platform"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "submitted"
+    assert updated.json()["analysis_summary"] is None
+    assert updated.json()["novelty_score"] is None
+
+    feedback = client.post(
+        "/api/v1/feedback",
+        headers=headers,
+        json={
+            "project_id": project_id,
+            "category": "general",
+            "rating": 2,
+            "comment": "The instructor is helpful but the exam system is difficult and unclear.",
+        },
+    )
+    assert feedback.status_code == 201
+
+    analytics = client.get("/api/v1/feedback/analytics", headers=headers)
+    assert analytics.status_code == 200
+    data = analytics.json()
+    assert data["feedback_count"] == 1
+    assert sum(data["sentiment_distribution"].values()) == 1
+    assert "Instructor performance" in data["aspect_distribution"]
+    assert "Assessment methods" in data["aspect_distribution"]
 
 
 def test_project_delete_preserves_unowned_records_and_cascades_reports(client: TestClient):

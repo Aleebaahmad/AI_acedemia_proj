@@ -25,6 +25,7 @@ def run_quick_analysis(
     _ = current_user
     return run_full_project_analysis(
         db=db,
+        user_id=current_user.id,
         title=payload.title.strip(),
         domain=payload.domain.strip(),
         abstract=payload.abstract.strip(),

@@ -58,8 +58,8 @@ def analyze_novelty(
         100.0,
         round((40.0 if has_methodology else 10.0) + min(40.0, len(method_hits) * 8.0) + min(20.0, len(eval_hits) * 10.0), 2),
     )
-    objective_score = min(100.0, round(35.0 if objective_hits else 10.0 + 15.0 * len(objective_hits), 2))
-    feasibility_score = min(100.0, round(30.0 if has_methodology else 10.0 + 10.0 * len(feasibility_hits), 2))
+    objective_score = min(100.0, round(35.0 if objective_hits else (10.0 + 15.0 * len(objective_hits)), 2))
+    feasibility_score = min(100.0, round((30.0 if has_methodology else 10.0) + 10.0 * len(feasibility_hits), 2))
 
     compared_count = int(duplication_result.get("compared_count", 0))
     dup_score = float(duplication_result.get("duplication_score", 0.0))

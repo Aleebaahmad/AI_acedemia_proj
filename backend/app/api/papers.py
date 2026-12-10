@@ -52,9 +52,32 @@ async def upload_and_analyze_paper(
                 detail="Referenced project not found.",
             )
 
-    content = await file.read()
     filename = (file.filename or "document.txt").split("/")[-1].split("\\")[-1]
-    corpus = build_reference_corpus(db)
+    lower_name = filename.lower()
+    if not lower_name.endswith((".pdf", ".txt", ".md")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported file type. Supported formats: .pdf, .txt, .md",
+        )
+
+    content_length = file.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > 10 * 1024 * 1024:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="File exceeds maximum allowed size of 10 MB.",
+                )
+        except ValueError:
+            pass
+
+    content = await file.read(10 * 1024 * 1024 + 1)
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds maximum allowed size of 10 MB.",
+        )
+    corpus = build_reference_corpus(db, user_id=current_user.id)
     result = analyze_paper_document(filename=filename, content=content, corpus_items=corpus)
 
     record = PaperAnalysis(

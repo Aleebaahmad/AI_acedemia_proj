@@ -45,7 +45,7 @@ def get_dashboard_summary(
 
     total_papers = db.query(PaperAnalysis).filter(PaperAnalysis.user_id == current_user.id).count()
     total_reports = db.query(Report).filter(Report.user_id == current_user.id).count()
-    corpus_size = len(build_reference_corpus(db))
+    corpus_size = len(build_reference_corpus(db, user_id=current_user.id))
 
     return DashboardSummaryOut(
         total_projects=len(user_projects),

@@ -175,7 +175,10 @@ def get_current_user(
         full_name = metadata.get("full_name") or email.split("@")[0]
         existing_by_email = db.query(User).filter(User.email == email).first()
         if existing_by_email is not None:
-            return existing_by_email
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This verified external identity requires explicit account linking.",
+            )
         user = User(
             id=user_id,
             email=email,

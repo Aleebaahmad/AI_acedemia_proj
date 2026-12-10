@@ -52,6 +52,7 @@ def generate_report(
     else:
         analysis_summary = run_full_project_analysis(
             db=db,
+            user_id=current_user.id,
             title=project.title,
             domain=project.domain,
             abstract=project.abstract,

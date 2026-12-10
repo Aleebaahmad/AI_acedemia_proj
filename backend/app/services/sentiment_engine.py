@@ -23,6 +23,77 @@ HEDGING_OR_VAGUE_TERMS = {
 }
 
 
+POSITIVE_TERMS = {
+    "excellent", "great", "good", "helpful", "clear", "supportive", "satisfied",
+    "useful", "improved", "engaging", "friendly", "easy", "professional", "achha",
+    "badiya", "bht", "accha", "pasand", "shukriya",
+}
+NEGATIVE_TERMS = {
+    "bad", "poor", "difficult", "confusing", "late", "rude", "unhelpful", "frustrating",
+    "unclear", "slow", "worst", "complaint", "problem", "bur", "kharaab", "bura",
+    "muskil", "pareshaan", "naraaz", "nhi", "nahin",
+}
+ASPECT_TERMS = {
+    "Teaching quality": {"teaching", "lecture", "lectures", "lesson", "taught", "parhai", "parhaya"},
+    "Course content": {"content", "curriculum", "course", "syllabus", "module", "nazariya"},
+    "Instructor performance": {"instructor", "teacher", "professor", "faculty", "ustad", "sir", "mam"},
+    "Assessment methods": {"exam", "exams", "quiz", "assignment", "grading", "marks", "result"},
+    "Academic facilities": {"lab", "library", "campus", "facility", "internet", "computer"},
+    "Administrative services": {"admin", "administration", "office", "fee", "registration", "timing"},
+    "Learning environment": {"environment", "classroom", "class", "online", "learning", "safe"},
+}
+
+
+def analyze_student_feedback(text: str) -> Dict[str, Any]:
+    """Classify overall feedback and aspect sentiment using transparent term evidence."""
+    words = set(WORD_RE.findall(text.lower()))
+    positive_hits = sorted(words & POSITIVE_TERMS)
+    negative_hits = sorted(words & NEGATIVE_TERMS)
+
+    if positive_hits and negative_hits:
+        sentiment = "mixed"
+    elif positive_hits:
+        sentiment = "positive"
+    elif negative_hits:
+        sentiment = "negative"
+    else:
+        sentiment = "neutral"
+
+    evidence_count = len(positive_hits) + len(negative_hits)
+    confidence = round(min(95.0, 50.0 + evidence_count * 10.0), 2)
+    roman_urdu_markers = words & {"hai", "hain", "bhi", "achha", "badiya", "nhi", "nahin", "kyun", "ka", "ki", "mein"}
+
+    aspects: Dict[str, Dict[str, Any]] = {}
+    for aspect, terms in ASPECT_TERMS.items():
+        if not words & terms:
+            continue
+        aspect_positive = sorted(words & (POSITIVE_TERMS & words))
+        aspect_negative = sorted(words & (NEGATIVE_TERMS & words))
+        if aspect_positive and not aspect_negative:
+            aspect_sentiment = "positive"
+        elif aspect_negative and not aspect_positive:
+            aspect_sentiment = "negative"
+        elif aspect_positive and aspect_negative:
+            aspect_sentiment = "mixed"
+        else:
+            aspect_sentiment = "neutral"
+        aspects[aspect] = {
+            "sentiment": aspect_sentiment,
+            "confidence": 60.0 if evidence_count else 50.0,
+            "matched_terms": sorted(words & terms),
+        }
+
+    return {
+        "overall_sentiment": sentiment,
+        "sentiment_confidence": confidence if evidence_count else 50.0,
+        "positive_terms": positive_hits,
+        "negative_terms": negative_hits,
+        "aspects": aspects,
+        "language": "Roman Urdu / multilingual" if roman_urdu_markers else "English / detected text",
+        "alert": "critical recurring concern" if negative_hits and evidence_count >= 3 else None,
+    }
+
+
 def analyze_academic_quality(text: str, title: str = "") -> Dict[str, Any]:
     """Evaluate academic tone, sentence structure, clarity, and claim balance."""
     combined = f"{title}. {text}".strip() if title else text.strip()

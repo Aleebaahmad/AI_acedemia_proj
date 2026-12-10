@@ -61,6 +61,7 @@ def create_project(
 
     analysis = run_full_project_analysis(
         db=db,
+        user_id=current_user.id,
         title=proj.title,
         domain=proj.domain,
         abstract=proj.abstract,
@@ -102,6 +103,12 @@ def update_project(
     updates = payload.model_dump(exclude_unset=True)
     for field, value in updates.items():
         setattr(proj, field, value.strip() if isinstance(value, str) else value)
+    if updates:
+        proj.analysis_summary = None
+        proj.duplication_score = None
+        proj.novelty_score = None
+        proj.clarity_score = None
+        proj.status = "submitted"
     db.commit()
     db.refresh(proj)
     return serialize_project(proj)
@@ -117,6 +124,7 @@ def reanalyze_project(
     proj = _get_owned_project(db, project_id, current_user.id)
     analysis = run_full_project_analysis(
         db=db,
+        user_id=current_user.id,
         title=proj.title,
         domain=proj.domain,
         abstract=proj.abstract,

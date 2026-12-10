@@ -57,8 +57,14 @@ class Settings(BaseSettings):
 
     @property
     def has_insecure_default_secret(self) -> bool:
-        """Identify the bundled development secret before production startup."""
-        return self.APP_SECRET_KEY == "academia-iq-local-dev-secret-change-in-production"
+        """Identify bundled or example secrets before production startup."""
+        insecure_values = {
+            "academia-iq-local-dev-secret-change-in-production",
+            "change-this-to-a-secure-random-string-before-production",
+            "change-me",
+            "secret",
+        }
+        return self.APP_SECRET_KEY.strip() in insecure_values or len(self.APP_SECRET_KEY.strip()) < 32
 
     @property
     def allowed_origins_list(self) -> List[str]:

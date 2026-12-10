@@ -17,7 +17,7 @@ from app.api.projects import router as projects_router
 from app.api.reports import router as reports_router
 from app.core.config import settings
 from app.database.session import get_db, init_db
-from app.services.corpus_helper import build_reference_corpus
+from app.services.duplication_engine import load_local_dataset_records
 
 
 logger = logging.getLogger("academia_iq")
@@ -38,6 +38,16 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -111,7 +121,7 @@ def home(request: Request):
 @app.get("/health")
 def health(db: Session = Depends(get_db)):
     """Report runtime health and safe non-secret integration status."""
-    corpus_records = len(build_reference_corpus(db))
+    corpus_records = len(load_local_dataset_records())
     return {
         "status": "running",
         "project": "AcademiaIQ",

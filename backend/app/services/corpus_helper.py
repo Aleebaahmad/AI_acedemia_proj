@@ -12,9 +12,17 @@ from app.services.novelty_engine import analyze_novelty
 from app.services.sentiment_engine import analyze_academic_quality
 
 
-def build_reference_corpus(db: Session, exclude_project_id: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Collect real database projects (excluding current project) plus local dataset/ records."""
+def build_reference_corpus(
+    db: Session,
+    exclude_project_id: Optional[int] = None,
+    user_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Collect the caller's database projects plus public local dataset records."""
     query = db.query(Project)
+    if user_id is not None:
+        query = query.filter(Project.user_id == user_id)
+    else:
+        query = query.filter(False)
     if exclude_project_id is not None:
         query = query.filter(Project.id != exclude_project_id)
 
@@ -37,6 +45,7 @@ def build_reference_corpus(db: Session, exclude_project_id: Optional[int] = None
 
 def run_full_project_analysis(
     db: Session,
+    user_id: str,
     title: str,
     domain: str,
     abstract: str,
@@ -46,7 +55,7 @@ def run_full_project_analysis(
     exclude_project_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Execute duplication, novelty, and academic clarity analysis against the real corpus."""
-    corpus = build_reference_corpus(db, exclude_project_id=exclude_project_id)
+    corpus = build_reference_corpus(db, exclude_project_id=exclude_project_id, user_id=user_id)
     combined_text = " ".join(
         part for part in [domain, abstract, problem_statement, methodology or "", keywords or ""] if part
     )
