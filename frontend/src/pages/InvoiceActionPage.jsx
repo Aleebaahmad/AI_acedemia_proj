@@ -84,7 +84,7 @@ export default function InvoiceActionPage() {
             <div className="space-y-4">
               <div>
                 <h1 className="text-lg font-semibold text-white">
-                  {info.step === "hod" ? "HOD approval" : "Teacher approval"}
+                  {info.step === "hod" ? "HOD approval" : "Instructor approval"}
                 </h1>
                 <p className="mt-1 text-sm text-slate-400">{info.message}</p>
               </div>
@@ -100,12 +100,12 @@ export default function InvoiceActionPage() {
                   <span className="text-slate-400">Recipient</span>
                   <span className="text-right text-slate-200">
                     {application?.recipient_name}
-                    {application?.recipient_role === "hod" ? " (HOD)" : " (Teacher)"}
+                    {application?.recipient_role === "hod" ? " (HOD)" : " (Instructor)"}
                   </span>
                 </div>
                 {application?.teacher_name && application?.recipient_role === "hod" && (
                   <div className="flex justify-between gap-3 py-1">
-                    <span className="text-slate-400">Teacher to apply for</span>
+                    <span className="text-slate-400">Instructor to apply for</span>
                     <span className="text-right text-slate-200">{application.teacher_name}</span>
                   </div>
                 )}
@@ -136,7 +136,7 @@ export default function InvoiceActionPage() {
                   {busy
                     ? "Please wait..."
                     : info.step === "hod"
-                    ? "Approve and send to teacher"
+                    ? "Approve and send to instructor"
                     : "Approve application"}
                 </button>
                 <button

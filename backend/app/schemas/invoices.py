@@ -11,6 +11,9 @@ class ApplicationOut(BaseModel):
     recipient_name: str
     recipient_role: str
     teacher_name: Optional[str] = None
+    teacher_type: Optional[str] = None
+    student_name: Optional[str] = None
+    student_email: Optional[str] = None
     note: Optional[str] = None
     status: str
     rejection_note: Optional[str] = None

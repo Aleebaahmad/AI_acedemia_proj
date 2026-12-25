@@ -20,31 +20,43 @@ SAMPLE_INSTRUCTORS = [
         "name": "Ayesha Malik",
         "email": "ayesha.malik@university.edu",
         "role": "hod",
+        "instructor_type": None,
         "department": "Computer Science",
     },
     {
         "name": "Usman Tariq",
         "email": "usman.tariq@university.edu",
         "role": "hod",
+        "instructor_type": None,
         "department": "Software Engineering",
     },
     {
         "name": "Ahmed Khan",
         "email": "ahmed.khan@university.edu",
         "role": "teacher",
+        "instructor_type": "supervisor",
         "department": "Computer Science",
     },
     {
         "name": "Sara Ali",
         "email": "sara.ali@university.edu",
         "role": "teacher",
+        "instructor_type": "supervisor",
         "department": "Computer Science",
     },
     {
         "name": "Bilal Ahmed",
         "email": "bilal.ahmed@university.edu",
         "role": "teacher",
+        "instructor_type": "supervisor",
         "department": "Software Engineering",
+    },
+    {
+        "name": "Zoia Tariq",
+        "email": "zoiastrol@gmail.com",
+        "role": "teacher",
+        "instructor_type": "coordinator",
+        "department": None,
     },
 ]
 
@@ -64,6 +76,7 @@ def seed_instructors() -> None:
                 name=item["name"],
                 email=email,
                 role=item["role"],
+                instructor_type=item["instructor_type"],
                 department=item["department"],
             )
             db.add(instructor)

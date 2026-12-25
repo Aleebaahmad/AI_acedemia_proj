@@ -1,4 +1,9 @@
-"""Student Invoice endpoints: upload an application and handle email approval links."""
+"""Student Invoice endpoints.
+
+Students upload and list applications. HOD and instructor accounts list their
+pending applications and approve, reject, or resend email from the app.
+Email approval links use public single-use tokens.
+"""
 
 from typing import List, Optional
 
@@ -32,7 +37,7 @@ async def submit_application(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ApplicationOut:
-    """Upload a .docx or .pdf application and email the first approver."""
+    """Upload a .docx or .pdf application and email the HOD."""
     content = await file.read(invoice_service.MAX_FILE_BYTES + 1)
     return invoice_service.submit_application(
         db=db,
@@ -42,6 +47,48 @@ async def submit_application(
         teacher_name=teacher_name,
         note=note,
     )
+
+
+@router.get("/pending", response_model=List[ApplicationOut])
+def list_approver_applications(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[ApplicationOut]:
+    """List applications for the signed-in HOD or instructor."""
+    return invoice_service.list_approver_applications(db, current_user)
+
+
+@router.post("/applications/{application_id}/approve", response_model=ActionResponse)
+def approve_application_as_user(
+    application_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ActionResponse:
+    """Approve the application from the HOD or instructor page."""
+    return invoice_service.approve_application_as_user(db, application_id, current_user)
+
+
+@router.post("/applications/{application_id}/reject", response_model=ActionResponse)
+def reject_application_as_user(
+    application_id: int,
+    payload: RejectRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ActionResponse:
+    """Reject the application with a required note from the approver page."""
+    return invoice_service.reject_application_as_user(
+        db, application_id, current_user, payload.note
+    )
+
+
+@router.post("/applications/{application_id}/resend", response_model=ActionResponse)
+def resend_application_email(
+    application_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ActionResponse:
+    """Send a new approval link to the signed-in HOD or instructor."""
+    return invoice_service.resend_application_email(db, application_id, current_user)
 
 
 @router.get("/action/{token}", response_model=ActionInfoOut)
@@ -58,7 +105,7 @@ def approve_application(
     token: str,
     db: Session = Depends(get_db),
 ) -> ActionResponse:
-    """Approve the application for this step. HOD approval sends a new link to the teacher."""
+    """Approve the application for this step. HOD approval sends a new link to the instructor."""
     return invoice_service.approve_application(db, token)
 
 

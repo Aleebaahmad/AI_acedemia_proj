@@ -7,6 +7,7 @@ import { AuthCallbackPage, ForgotPasswordPage, LoginPage, RegisterPage } from ".
 import DashboardPage from "./pages/DashboardPage";
 import FeedbackPage from "./pages/FeedbackPage";
 import HomePage from "./pages/HomePage";
+import ApprovalsPage from "./pages/ApprovalsPage";
 import InvoiceActionPage from "./pages/InvoiceActionPage";
 import InvoicesPage from "./pages/InvoicesPage";
 import PapersPage from "./pages/PapersPage";
@@ -37,6 +38,7 @@ function App() {
           >
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
+            <Route path="/approvals" element={<ApprovalsPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/analyze" element={<AnalyzePage />} />

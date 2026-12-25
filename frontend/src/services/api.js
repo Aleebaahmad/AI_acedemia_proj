@@ -166,6 +166,16 @@ export const invoicesApi = {
     if (note) formData.append("note", note);
     return apiRequest("/api/v1/invoices/submit", { method: "POST", body: formData });
   },
+  pending: () => apiRequest("/api/v1/invoices/pending"),
+  approveById: (id) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/approve`, { method: "POST" }),
+  rejectById: (id, note) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  resend: (id) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/resend`, { method: "POST" }),
   actionInfo: (token) => apiRequest(`/api/v1/invoices/action/${token}`),
   approve: (token) =>
     apiRequest(`/api/v1/invoices/action/${token}/approve`, { method: "POST" }),

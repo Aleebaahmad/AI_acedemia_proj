@@ -13,7 +13,11 @@ def utc_now() -> datetime:
 
 
 class Instructor(Base):
-    """Instructor directory record. role is 'hod' or 'teacher'."""
+    """Instructor directory record. role is 'hod' or 'teacher'.
+
+    user_id links a login account to this directory row. instructor_type is
+    'supervisor' or 'coordinator' for teachers.
+    """
 
     __tablename__ = "instructors"
 
@@ -22,6 +26,10 @@ class Instructor(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     role: Mapped[str] = mapped_column(String(30), default="teacher", nullable=False)
     department: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    instructor_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 

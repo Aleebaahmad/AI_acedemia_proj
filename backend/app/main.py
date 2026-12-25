@@ -24,6 +24,15 @@ from app.services.duplication_engine import load_local_dataset_records
 
 logger = logging.getLogger("academia_iq")
 
+# Show Student Invoice and SMTP log lines in the backend console.
+if not logger.handlers:
+    _console_handler = logging.StreamHandler()
+    _console_handler.setFormatter(
+        logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+    )
+    logger.addHandler(_console_handler)
+    logger.setLevel(logging.INFO)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):

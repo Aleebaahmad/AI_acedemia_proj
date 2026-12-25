@@ -17,16 +17,17 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navigate = useNavigate();
-  const elevatedRole = ["coordinator", "administrator", "admin"].includes(user?.role);
-  const navItems = elevatedRole
-    ? [
-        ...BASE_NAV_ITEMS,
-        { to: "/batch", label: "Batch Duplication" },
-        ...(user?.role === "administrator" || user?.role === "admin"
-          ? [{ to: "/admin", label: "User & Roles" }]
-          : []),
-      ]
-    : BASE_NAV_ITEMS;
+  const role = (user?.role || "").trim().toLowerCase();
+  const approverRole = role === "hod" || role === "instructor";
+  const elevatedRole = ["coordinator", "administrator", "admin"].includes(role);
+  const navItems = [
+    ...BASE_NAV_ITEMS,
+    ...(approverRole ? [{ to: "/approvals", label: "Approval Requests" }] : []),
+    ...(elevatedRole ? [{ to: "/batch", label: "Batch Duplication" }] : []),
+    ...(role === "administrator" || role === "admin"
+      ? [{ to: "/admin", label: "User & Roles" }]
+      : []),
+  ];
 
   const handleLogout = () => {
     logout();

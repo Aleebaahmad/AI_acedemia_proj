@@ -7,11 +7,16 @@ If SMTP is not configured, the app uses DEV MODE and prints the email
 to the console instead of sending it.
 """
 
+import logging
 import smtplib
 import sys
 
 from app.core.config import settings
 from app.services.invoice_service import send_email
+
+logger = logging.getLogger("academia_iq")
+if not logger.handlers:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(name)s | %(message)s")
 
 SUBJECT = "AcademiaIQ SMTP test"
 

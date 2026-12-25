@@ -1,7 +1,9 @@
-"""Create local test accounts when they do not exist yet.
+"""Create local test accounts and link HOD / instructor logins.
 
 Run from the backend folder:
     python -m app.seed_users
+
+Safe to run more than once. Existing users are kept and not changed.
 """
 
 from pathlib import Path
@@ -14,6 +16,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.core.security import hash_password  # noqa: E402
 from app.database.session import SessionLocal, init_db  # noqa: E402
+from app.models.invoices import Instructor  # noqa: E402
 from app.models.research import User  # noqa: E402
 
 
@@ -30,11 +33,49 @@ TEST_USERS = [
         "full_name": "Test Administrator",
         "role": "administrator",
     },
+    {
+        "email": "maybeonedayiwish@gmail.com",
+        "password": "bela45",
+        "full_name": "Bela",
+        "role": "student",
+    },
+    {
+        "email": "zoyarabailce@gmail.com",
+        "password": "zoya67",
+        "full_name": "Ayesha Malik",
+        "role": "hod",
+    },
+    {
+        "email": "zoiastrol@gmail.com",
+        "password": "ASK89",
+        "full_name": "Zoia Tariq",
+        "role": "instructor",
+    },
+]
+
+# Link a login account to an instructor directory row.
+INSTRUCTOR_LINKS = [
+    {
+        "user_email": "zoyarabailce@gmail.com",
+        "name": "Ayesha Malik",
+        "email": "zoyarabailce@gmail.com",
+        "role": "hod",
+        "instructor_type": None,
+        "department": "Computer Science",
+    },
+    {
+        "user_email": "zoiastrol@gmail.com",
+        "name": "Zoia Tariq",
+        "email": "zoiastrol@gmail.com",
+        "role": "teacher",
+        "instructor_type": "coordinator",
+        "department": None,
+    },
 ]
 
 
 def seed_users() -> None:
-    """Insert the test accounts. Skip any email that already exists."""
+    """Insert test accounts and link the instructor profiles."""
     init_db()
     db = SessionLocal()
     try:
@@ -55,6 +96,44 @@ def seed_users() -> None:
             db.add(user)
             db.commit()
             print(f"CREATED {email} (role={user.role})")
+
+        for link in INSTRUCTOR_LINKS:
+            user = (
+                db.query(User)
+                .filter(User.email == link["user_email"].strip().lower())
+                .first()
+            )
+            if user is None:
+                print(f"MISSING user {link['user_email']} for instructor link")
+                continue
+            instructor = (
+                db.query(Instructor)
+                .filter(Instructor.email == link["email"].strip().lower())
+                .first()
+            )
+            if instructor is None:
+                instructor = (
+                    db.query(Instructor).filter(Instructor.name == link["name"]).first()
+                )
+            if instructor is None:
+                instructor = Instructor(
+                    name=link["name"],
+                    email=link["email"].strip().lower(),
+                    role=link["role"],
+                    department=link["department"],
+                )
+                db.add(instructor)
+                print(f"CREATED instructor {link['name']} <{link['email']}>")
+            instructor.name = link["name"]
+            instructor.email = link["email"].strip().lower()
+            instructor.role = link["role"]
+            if link["instructor_type"]:
+                instructor.instructor_type = link["instructor_type"]
+            instructor.user_id = user.id
+            db.commit()
+            print(
+                f"LINKED  {link['name']} <{instructor.email}> -> user {user.email}"
+            )
     finally:
         db.close()
 

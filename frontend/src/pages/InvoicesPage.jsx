@@ -27,7 +27,7 @@ const MODULE_CARDS = [
 function statusTone(status) {
   if (status === "Approved") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
   if (status === "Rejected") return "bg-rose-500/15 text-rose-300 border-rose-500/30";
-  if (status === "Pending with Teacher") return "bg-blue-500/15 text-blue-300 border-blue-500/30";
+  if (status === "Pending at Instructor") return "bg-blue-500/15 text-blue-300 border-blue-500/30";
   return "bg-amber-500/15 text-amber-300 border-amber-500/30";
 }
 
@@ -51,7 +51,6 @@ export default function InvoicesPage() {
   const [success, setSuccess] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [file, setFile] = useState(null);
-  const [teacherName, setTeacherName] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -83,10 +82,9 @@ export default function InvoicesPage() {
     }
     setSubmitting(true);
     try {
-      await invoicesApi.submit(file, teacherName.trim(), note.trim());
-      setSuccess("Application submitted. The approval email was sent.");
+      await invoicesApi.submit(file, "", note.trim());
+      setSuccess("Application submitted. The approval email was sent to the HOD. Status: Pending at HOD.");
       setFile(null);
-      setTeacherName("");
       setNote("");
       setFormOpen(false);
       setFormKey((prev) => prev + 1);
@@ -153,7 +151,8 @@ export default function InvoicesPage() {
       {!isStudent ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">
           The Student Invoice application form is for student accounts. Sign in with a student
-          account to submit an application and see its list.
+          account to submit an application and see its list. HOD and instructor accounts can
+          open Approval Requests from the sidebar.
         </div>
       ) : (
         <>
@@ -163,7 +162,7 @@ export default function InvoicesPage() {
                 <h2 className="text-base font-semibold text-white">Submit Application</h2>
                 <p className="mt-1 text-xs text-slate-400">
                   Accepted files: .docx and .pdf. The document must include the full name of the
-                  instructor or HOD it is addressed to.
+                  HOD it is addressed to and the full name of the instructor (teacher) it names.
                 </p>
               </div>
               <button
@@ -190,19 +189,6 @@ export default function InvoicesPage() {
                     accept=".docx,.pdf"
                     onChange={(event) => setFile(event.target.files?.[0] || null)}
                     className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:text-slate-200"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="invoice-teacher" className="block text-xs font-semibold text-slate-300">
-                    Teacher to apply for
-                  </label>
-                  <input
-                    id="invoice-teacher"
-                    type="text"
-                    value={teacherName}
-                    onChange={(event) => setTeacherName(event.target.value)}
-                    placeholder="Full name of the teacher (required when the document is addressed to an HOD)"
-                    className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
                   />
                 </div>
                 <div>
@@ -260,9 +246,9 @@ export default function InvoicesPage() {
                         <td className="py-3 pr-4 text-slate-300">
                           <div>{app.recipient_name}</div>
                           <div className="text-xs text-slate-400">
-                            {app.recipient_role === "hod" ? "HOD" : "Teacher"}
+                            {app.recipient_role === "hod" ? "HOD" : "Instructor"}
                             {app.teacher_name && app.recipient_role === "hod"
-                              ? ` · Teacher: ${app.teacher_name}`
+                              ? ` · Instructor: ${app.teacher_name}${app.teacher_type ? ` (${app.teacher_type})` : ""}`
                               : ""}
                           </div>
                         </td>
