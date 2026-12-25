@@ -14,6 +14,7 @@ import PapersPage from "./pages/PapersPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import ReportsPage from "./pages/ReportsPage";
+import SupervisorRequestsPage from "./pages/SupervisorRequestsPage";
 import BatchPage from "./pages/BatchPage";
 import AdminPage from "./pages/AdminPage";
 
@@ -28,6 +29,7 @@ function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/invoice-action/:token" element={<InvoiceActionPage />} />
+          <Route path="/approval-action/:token" element={<InvoiceActionPage />} />
 
           <Route
             element={
@@ -39,6 +41,7 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/approvals" element={<ApprovalsPage />} />
+            <Route path="/supervisor-requests" element={<SupervisorRequestsPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/analyze" element={<AnalyzePage />} />

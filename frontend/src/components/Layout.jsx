@@ -20,14 +20,18 @@ export default function Layout() {
   const role = (user?.role || "").trim().toLowerCase();
   const approverRole = role === "hod" || role === "instructor";
   const elevatedRole = ["coordinator", "administrator", "admin"].includes(role);
-  const navItems = [
-    ...BASE_NAV_ITEMS,
-    ...(approverRole ? [{ to: "/approvals", label: "Approval Requests" }] : []),
-    ...(elevatedRole ? [{ to: "/batch", label: "Batch Duplication" }] : []),
-    ...(role === "administrator" || role === "admin"
-      ? [{ to: "/admin", label: "User & Roles" }]
-      : []),
-  ];
+  const navItems = approverRole
+    ? [
+        { to: "/dashboard", label: "Dashboard" },
+        { to: "/approvals", label: "Approval Requests" },
+      ]
+    : [
+        ...BASE_NAV_ITEMS,
+        ...(elevatedRole ? [{ to: "/batch", label: "Batch Duplication" }] : []),
+        ...(role === "administrator" || role === "admin"
+          ? [{ to: "/admin", label: "User & Roles" }]
+          : []),
+      ];
 
   const handleLogout = () => {
     logout();

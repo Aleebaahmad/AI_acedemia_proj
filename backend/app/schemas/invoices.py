@@ -4,12 +4,18 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
 
+from app.schemas.approvals import ApprovalItemOut
+
 
 class ApplicationOut(BaseModel):
     id: int
     file_name: str
+    route: str = "hod_then_instructor"
+    route_label: str = "HOD then Instructor"
     recipient_name: str
     recipient_role: str
+    hod_name: Optional[str] = None
+    hod_email: Optional[str] = None
     teacher_name: Optional[str] = None
     teacher_type: Optional[str] = None
     student_name: Optional[str] = None
@@ -25,6 +31,8 @@ class ActionInfoOut(BaseModel):
     valid: bool
     message: str
     step: Optional[str] = None
+    request_type: Optional[str] = None
+    item: Optional[ApprovalItemOut] = None
     application: Optional[ApplicationOut] = None
 
 

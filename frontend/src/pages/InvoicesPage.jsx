@@ -2,27 +2,32 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { invoicesApi } from "../services/api";
 
-const MODULE_CARDS = [
+const ROUTES = [
   {
-    key: "novelty",
-    title: "FYP Novelty Detector",
-    description: "Checks how new an FYP idea is against existing projects and research titles.",
-    active: false,
+    value: "hod_then_instructor",
+    label: "HOD then Instructor",
+    help: "The document must include the full name of the HOD and the full name of the instructor. Email goes to the HOD first, then to the instructor.",
   },
   {
-    key: "duplication",
-    title: "Research Duplication Detector",
-    description: "Measures text overlap between a proposal and the existing project corpus.",
-    active: false,
+    value: "hod_only",
+    label: "HOD only",
+    help: "The document must include the full name of the HOD only. Email goes to the HOD. HOD approval finishes the request. No instructor email.",
   },
   {
-    key: "invoice",
-    title: "Student Invoice",
-    description:
-      "Student application assistant. Upload an application and route it by email to the HOD and the teacher for approval.",
-    active: true,
+    value: "instructor_only",
+    label: "Instructor only",
+    help: "The document must include the full name of the instructor only. Email goes straight to that instructor.",
   },
 ];
+
+const INSTRUCTOR_TYPE_LABELS = {
+  supervisor: "Supervisor / Co-supervisor",
+  co_supervisor: "Co-supervisor",
+};
+
+function routeHelp(route) {
+  return ROUTES.find((item) => item.value === route)?.help || "";
+}
 
 function statusTone(status) {
   if (status === "Approved") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
@@ -40,6 +45,18 @@ function formatDate(value) {
   return date.toLocaleString();
 }
 
+function StatusBadge({ status }) {
+  return (
+    <span
+      className={`inline-block whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium ${statusTone(
+        status
+      )}`}
+    >
+      {status}
+    </span>
+  );
+}
+
 export default function InvoicesPage() {
   const { user } = useAuth();
   const role = (user?.role || "student").trim().toLowerCase();
@@ -51,6 +68,7 @@ export default function InvoicesPage() {
   const [success, setSuccess] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [file, setFile] = useState(null);
+  const [route, setRoute] = useState("hod_then_instructor");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -82,8 +100,18 @@ export default function InvoicesPage() {
     }
     setSubmitting(true);
     try {
-      await invoicesApi.submit(file, "", note.trim());
-      setSuccess("Application submitted. The approval email was sent to the HOD. Status: Pending at HOD.");
+      await invoicesApi.submit(file, route, note.trim());
+      if (route === "instructor_only") {
+        setSuccess(
+          "Application submitted. The approval email was sent to the instructor. Status: Pending at Instructor."
+        );
+      } else {
+        setSuccess(
+          route === "hod_only"
+            ? "Application submitted. The approval email was sent to the HOD. Status: Pending at HOD. HOD approval finishes the request."
+            : "Application submitted. The approval email was sent to the HOD. Status: Pending at HOD."
+        );
+      }
       setFile(null);
       setNote("");
       setFormOpen(false);
@@ -101,39 +129,8 @@ export default function InvoicesPage() {
       <div>
         <h1 className="text-2xl font-bold text-white">Student Invoice</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Student application assistant. Submit an application and track its email approval.
+          Submit an invoice application and track its email approval status.
         </p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {MODULE_CARDS.map((card) => (
-          <div
-            key={card.key}
-            className={`rounded-xl p-5 ${
-              card.active
-                ? "border border-blue-500/40 bg-slate-900"
-                : "border border-slate-800 bg-slate-900/60"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2
-                className={`text-base font-semibold ${
-                  card.active ? "text-white" : "text-slate-200"
-                }`}
-              >
-                {card.title}
-              </h2>
-              <span
-                className={`shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-[11px] ${
-                  card.active ? "bg-blue-600/20 text-blue-300" : "bg-slate-800 text-slate-400"
-                }`}
-              >
-                {card.active ? "Active" : "Not active"}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-slate-400">{card.description}</p>
-          </div>
-        ))}
       </div>
 
       {error && (
@@ -161,8 +158,7 @@ export default function InvoicesPage() {
               <div>
                 <h2 className="text-base font-semibold text-white">Submit Application</h2>
                 <p className="mt-1 text-xs text-slate-400">
-                  Accepted files: .docx and .pdf. The document must include the full name of the
-                  HOD it is addressed to and the full name of the instructor (teacher) it names.
+                  Accepted files: .docx and .pdf (up to 25 MB).
                 </p>
               </div>
               <button
@@ -173,26 +169,59 @@ export default function InvoicesPage() {
                 }}
                 className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
               >
-                {formOpen ? "Close Form" : "Submit Application"}
+                {formOpen ? "Cancel" : "Submit Application"}
               </button>
             </div>
 
             {formOpen && (
-              <form key={formKey} onSubmit={handleSubmit} className="mt-5 space-y-4 border-t border-slate-800 pt-5">
-                <div>
-                  <label htmlFor="invoice-file" className="block text-xs font-semibold text-slate-300">
-                    Application file (.docx or .pdf)
-                  </label>
-                  <input
-                    id="invoice-file"
-                    type="file"
-                    accept=".docx,.pdf"
-                    onChange={(event) => setFile(event.target.files?.[0] || null)}
-                    className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:text-slate-200"
-                  />
+              <form
+                key={formKey}
+                onSubmit={handleSubmit}
+                className="mt-5 space-y-4 border-t border-slate-800 pt-5"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="invoice-route"
+                      className="block text-xs font-semibold text-slate-300"
+                    >
+                      Approval route
+                    </label>
+                    <select
+                      id="invoice-route"
+                      value={route}
+                      onChange={(event) => setRoute(event.target.value)}
+                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                    >
+                      {ROUTES.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="invoice-file"
+                      className="block text-xs font-semibold text-slate-300"
+                    >
+                      Application file (.docx or .pdf)
+                    </label>
+                    <input
+                      id="invoice-file"
+                      type="file"
+                      accept=".docx,.pdf"
+                      onChange={(event) => setFile(event.target.files?.[0] || null)}
+                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:text-slate-200"
+                    />
+                  </div>
                 </div>
+                <p className="text-xs text-slate-400">{routeHelp(route)}</p>
                 <div>
-                  <label htmlFor="invoice-note" className="block text-xs font-semibold text-slate-300">
+                  <label
+                    htmlFor="invoice-note"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
                     Note (optional)
                   </label>
                   <textarea
@@ -204,19 +233,38 @@ export default function InvoicesPage() {
                     className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60 transition-colors"
-                >
-                  {submitting ? "Submitting..." : "Submit Application"}
-                </button>
+                <div className="flex flex-wrap justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormOpen(false);
+                      setError("");
+                    }}
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60 transition-colors"
+                  >
+                    {submitting ? "Submitting..." : "Submit Application"}
+                  </button>
+                </div>
               </form>
             )}
           </section>
 
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">My Applications</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-white">My Applications</h2>
+              {!loading && applications.length > 0 && (
+                <span className="text-xs text-slate-400">
+                  {applications.length} application{applications.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </div>
             {loading ? (
               <p className="mt-4 text-sm text-slate-400">Loading applications...</p>
             ) : applications.length === 0 ? (
@@ -224,55 +272,47 @@ export default function InvoicesPage() {
                 No applications submitted yet.
               </div>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-xs uppercase tracking-wide text-slate-400">
-                      <th className="py-2 pr-4 font-semibold">File</th>
-                      <th className="py-2 pr-4 font-semibold">Recipient</th>
-                      <th className="py-2 pr-4 font-semibold">Status</th>
-                      <th className="py-2 font-semibold">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {applications.map((app) => (
-                      <tr key={app.id} className="align-top">
-                        <td className="py-3 pr-4 text-slate-100">
-                          <div className="font-medium break-all">{app.file_name}</div>
-                          {app.note && (
-                            <div className="mt-1 text-xs text-slate-400">Note: {app.note}</div>
-                          )}
-                        </td>
-                        <td className="py-3 pr-4 text-slate-300">
-                          <div>{app.recipient_name}</div>
+              <div className="mt-4 space-y-3">
+                {applications.map((app) => (
+                  <div
+                    key={app.id}
+                    className="rounded-lg border border-slate-800 bg-slate-950 p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-medium text-slate-100 break-all">
+                          {app.file_name}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Route: {app.route_label || "HOD then Instructor"}
+                        </div>
+                        {app.hod_name && (
+                          <div className="text-xs text-slate-400">HOD: {app.hod_name}</div>
+                        )}
+                        {app.teacher_name && (
                           <div className="text-xs text-slate-400">
-                            {app.recipient_role === "hod" ? "HOD" : "Instructor"}
-                            {app.teacher_name && app.recipient_role === "hod"
-                              ? ` · Instructor: ${app.teacher_name}${app.teacher_type ? ` (${app.teacher_type})` : ""}`
+                            Instructor: {app.teacher_name}
+                            {app.teacher_type
+                              ? ` (${INSTRUCTOR_TYPE_LABELS[app.teacher_type] || app.teacher_type})`
                               : ""}
                           </div>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <span
-                            className={`inline-block rounded border px-2.5 py-1 text-xs font-medium ${statusTone(
-                              app.status
-                            )}`}
-                          >
-                            {app.status}
-                          </span>
-                          {app.status === "Rejected" && app.rejection_note && (
-                            <div className="mt-2 text-xs text-rose-300">
-                              Rejection note: {app.rejection_note}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 text-xs text-slate-400 whitespace-nowrap">
-                          {formatDate(app.created_at)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        )}
+                        {app.note && (
+                          <div className="text-xs text-slate-300">Note: {app.note}</div>
+                        )}
+                      </div>
+                      <StatusBadge status={app.status} />
+                    </div>
+                    {app.status === "Rejected" && app.rejection_note && (
+                      <div className="mt-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                        Rejection note: {app.rejection_note}
+                      </div>
+                    )}
+                    <div className="mt-2 text-xs text-slate-500">
+                      Submitted: {formatDate(app.created_at)}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </section>

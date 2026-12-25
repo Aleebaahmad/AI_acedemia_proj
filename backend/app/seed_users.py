@@ -57,10 +57,10 @@ TEST_USERS = [
 INSTRUCTOR_LINKS = [
     {
         "user_email": "zoyarabailce@gmail.com",
-        "name": "Ayesha Malik",
+        "name": "Ms. Ayesha Malik",
         "email": "zoyarabailce@gmail.com",
         "role": "hod",
-        "instructor_type": None,
+        "instructor_type": "supervisor",
         "department": "Computer Science",
     },
     {
@@ -68,7 +68,7 @@ INSTRUCTOR_LINKS = [
         "name": "Zoia Tariq",
         "email": "zoiastrol@gmail.com",
         "role": "teacher",
-        "instructor_type": "coordinator",
+        "instructor_type": "co_supervisor",
         "department": None,
     },
 ]
@@ -114,6 +114,10 @@ def seed_users() -> None:
             if instructor is None:
                 instructor = (
                     db.query(Instructor).filter(Instructor.name == link["name"]).first()
+                )
+            if instructor is None and link["name"] == "Ms. Ayesha Malik":
+                instructor = (
+                    db.query(Instructor).filter(Instructor.name == "Ayesha Malik").first()
                 )
             if instructor is None:
                 instructor = Instructor(
