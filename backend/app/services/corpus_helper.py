@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.research import PaperAnalysis, Project, Report
+from app.models.research import PaperAnalysis, Project, Report, ResearchRecord
 from app.schemas.research import PaperAnalysisOut, ProjectOut, ReportOut
 from app.services.duplication_engine import analyze_duplication, load_local_dataset_records
 from app.services.novelty_engine import analyze_novelty
@@ -40,7 +40,17 @@ def build_reference_corpus(
         }
         for proj in query.all()
     ]
-    return db_items + load_local_dataset_records()
+    external_items = [
+        {
+            "id": f"research-record#{record.id}",
+            "title": record.title,
+            "domain": record.publication or record.source,
+            "text": " ".join(part for part in [record.title, record.abstract, record.publication] if part),
+            "source": f"{record.source}:{record.external_id}",
+        }
+        for record in db.query(ResearchRecord).all()
+    ]
+    return db_items + external_items + load_local_dataset_records()
 
 
 def run_full_project_analysis(

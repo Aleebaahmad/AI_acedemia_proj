@@ -1,5 +1,18 @@
 # AcademiaIQ Testing Report
 
+## 2026-12-25 verification
+
+- Backend suite: 7 tests passing.
+- Frontend production build: passing.
+- Backend compile-all: passing.
+- Runtime: FastAPI health HTTP 200 and Vite application HTTP 200.
+- Runtime integration: local registration creates `student`, project submission creates an analysed project, quick analysis returns threshold classification, and elevated role requests are rejected.
+
+## Dependency verification
+
+- The existing core backend environment is healthy and the updated suite passes.
+- Optional ML dependency installation was attempted, but PyTorch download timed out on the network. The optional packages remain declared in `backend/requirements.txt`; model download and benchmark verification remain externally dependent.
+
 ## Automated Backend
 - Command: `backend/.venv/Scripts/python.exe -m pytest -q`
 - Result: `6 passed in 6.80s`

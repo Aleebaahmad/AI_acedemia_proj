@@ -10,6 +10,7 @@ class UserRegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=150)
     institution: Optional[str] = Field(default=None, max_length=200)
+    role: Optional[str] = Field(default="student", pattern="^(student|supervisor|coordinator|administrator)$")
 
 
 class UserLoginRequest(BaseModel):
@@ -89,7 +90,10 @@ class QuickAnalysisRequest(BaseModel):
 
 class FeedbackCreate(BaseModel):
     project_id: Optional[int] = None
-    category: str = Field(default="general", pattern="^(general|novelty|duplication|paper|ui)$")
+    category: str = Field(
+        default="general",
+        pattern="^(general|supervisor|topic|workload|facilities|novelty|duplication|paper|ui)$",
+    )
     rating: int = Field(..., ge=1, le=5)
     comment: str = Field(..., min_length=3, max_length=2000)
 
@@ -142,3 +146,24 @@ class DashboardSummaryOut(BaseModel):
     average_duplication_score: Optional[float] = None
     average_clarity_score: Optional[float] = None
     recent_projects: List[ProjectOut]
+
+
+class RoleUpdateRequest(BaseModel):
+    role: str = Field(..., pattern="^(student|supervisor|coordinator|administrator)$")
+
+
+class ExternalSearchRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=300)
+    limit: int = Field(default=10, ge=1, le=20)
+    sources: List[str] = Field(default_factory=lambda: ["semantic_scholar", "dblp"])
+
+
+class ExternalImportRequest(BaseModel):
+    title: str = Field(..., min_length=2, max_length=255)
+    abstract: str = Field(default="", max_length=10000)
+    authors: List[str] = Field(default_factory=list)
+    publication: str = Field(default="", max_length=255)
+    year: Optional[int] = Field(default=None, ge=0, le=2100)
+    source: str = Field(..., pattern="^(semantic_scholar|dblp)$")
+    external_id: str = Field(..., min_length=1, max_length=255)
+    url: str = Field(default="", max_length=500)

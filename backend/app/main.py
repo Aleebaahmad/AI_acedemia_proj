@@ -17,6 +17,7 @@ from app.api.projects import router as projects_router
 from app.api.reports import router as reports_router
 from app.core.config import settings
 from app.database.session import get_db, init_db
+from app.database.session import SessionLocal
 from app.services.duplication_engine import load_local_dataset_records
 
 
@@ -29,6 +30,18 @@ async def lifespan(_: FastAPI):
     if settings.APP_ENV.strip().lower() == "production" and settings.has_insecure_default_secret:
         raise RuntimeError("APP_SECRET_KEY must be explicitly configured when APP_ENV=production.")
     init_db()
+    if settings.BOOTSTRAP_ADMIN_EMAIL.strip():
+        db = SessionLocal()
+        try:
+            from app.models.research import User
+            bootstrap_user = db.query(User).filter(
+                User.email == settings.BOOTSTRAP_ADMIN_EMAIL.strip().lower()
+            ).first()
+            if bootstrap_user is not None:
+                bootstrap_user.role = "administrator"
+                db.commit()
+        finally:
+            db.close()
     yield
 
 

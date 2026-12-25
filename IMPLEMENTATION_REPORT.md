@@ -1,5 +1,20 @@
 # AcademiaIQ Implementation Report
 
+## 2026-12-25 implementation update
+
+- Added `student`, `supervisor`, `coordinator`, and `administrator` role support with backend role guards.
+- Added administrator user/role management endpoints and React management page.
+- Added repository-wide batch analysis with TF-IDF + KMeans, cluster descriptions, representative keywords, member records, and overlap hotspots.
+- Added batch and coordinator pages.
+- Added configurable novelty classification: duplicate, overlapping, novel.
+- Added anonymised coordinator feedback analytics and persisted negative-trend alert records.
+- Added proposed feedback categories for supervisor availability, topic clarity, workload, and facilities.
+- Added optional shared sentence-transformer embedding infrastructure with lazy loading and caching.
+- Added Semantic Scholar and DBLP search/import integrations with source/external-ID deduplication.
+- Added persisted external research records to the shared project comparison corpus.
+- Added Dockerfile, Docker Compose, and GitHub Actions CI.
+- Added reproducible labelled-dataset evaluation script.
+
 ## Bug Fixes
 - Scoped saved-project corpus records by authenticated owner, preserving public dataset JSON/CSV as reference-only records.
 - Invalidated stale project analysis fields on updates.

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { feedbackApi, projectsApi } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function FeedbackPage() {
+  const { user } = useAuth();
+  const [coordinatorAnalytics, setCoordinatorAnalytics] = useState(null);
   const [items, setItems] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [projects, setProjects] = useState([]);
@@ -25,6 +28,13 @@ export default function FeedbackPage() {
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
+
+    if (["coordinator", "administrator", "admin"].includes(user?.role)) {
+      feedbackApi
+        .coordinatorAnalytics()
+        .then(setCoordinatorAnalytics)
+        .catch((err) => setError((previous) => previous || err.message));
+    }
   }, []);
 
   const handleSubmit = async (e) => {
@@ -72,6 +82,26 @@ export default function FeedbackPage() {
         </div>
       )}
 
+      {coordinatorAnalytics && (
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-sm font-semibold text-white">Coordinator Voice Alerts</h2>
+          <p className="mt-1 text-xs text-slate-400">{coordinatorAnalytics.anonymisation}</p>
+          {coordinatorAnalytics.alerts.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-400">No sustained negative trend meets the configured thresholds.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {coordinatorAnalytics.alerts.map((alert, index) => (
+                <div key={`${alert.aspect}-${index}`} className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                  <div className="flex justify-between gap-3 text-xs"><span className="font-semibold text-amber-300">{alert.severity.toUpperCase()} · {alert.aspect}</span></div>
+                  <p className="mt-1 text-sm text-slate-200">{alert.trend}</p>
+                  <p className="mt-1 text-xs text-slate-400">{alert.recommended_coordinator_attention}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <form
         onSubmit={handleSubmit}
         className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4"
@@ -106,6 +136,10 @@ export default function FeedbackPage() {
               <option value="duplication">Duplication Check</option>
               <option value="paper">Paper Analysis</option>
               <option value="ui">UI / UX</option>
+              <option value="supervisor">Supervisor Availability</option>
+              <option value="topic">Topic Clarity</option>
+              <option value="workload">Workload</option>
+              <option value="facilities">Facilities</option>
             </select>
           </div>
           <div>

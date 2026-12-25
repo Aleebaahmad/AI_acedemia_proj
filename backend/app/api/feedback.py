@@ -1,13 +1,15 @@
 """Researcher feedback submission and retrieval endpoints."""
 
 from typing import List
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.config import settings
+from app.core.security import get_current_user, require_roles
 from app.database.session import get_db
-from app.models.research import Feedback, Project, User
+from app.models.research import CoordinatorAlert, Feedback, Project, User
 from app.schemas.research import FeedbackCreate, FeedbackOut
 from app.services.sentiment_engine import analyze_student_feedback
 
@@ -63,6 +65,88 @@ def feedback_analytics(
         "sentiment_distribution": sentiment_distribution,
         "aspect_distribution": aspect_distribution,
         "critical_alerts": list(dict.fromkeys(critical_alerts)),
+    }
+
+
+@router.get("/coordinator/analytics")
+def coordinator_feedback_analytics(
+    _: User = Depends(require_roles("coordinator", "administrator")),
+    db: Session = Depends(get_db),
+):
+    """Return anonymized cross-student feedback trends and configurable negative alerts."""
+    rows = db.query(Feedback).order_by(Feedback.created_at.desc()).all()
+    sentiment_distribution = {"positive": 0, "negative": 0, "neutral": 0, "mixed": 0}
+    aspect_distribution = {}
+    category_distribution = {}
+    alerts = []
+
+    for item in rows:
+        result = analyze_student_feedback(item.comment)
+        overall = result["overall_sentiment"]
+        sentiment_distribution[overall] = sentiment_distribution.get(overall, 0) + 1
+        category_distribution[item.category] = category_distribution.get(item.category, 0) + 1
+        for aspect, details in result["aspects"].items():
+            bucket = aspect_distribution.setdefault(
+                aspect,
+                {"positive": 0, "negative": 0, "neutral": 0, "mixed": 0, "evidence": []},
+            )
+            bucket[details["sentiment"]] = bucket.get(details["sentiment"], 0) + 1
+            if details["sentiment"] == "negative":
+                bucket["evidence"].append(
+                    item.comment.strip()[:180] + ("..." if len(item.comment.strip()) > 180 else "")
+                )
+                bucket["evidence"] = bucket["evidence"][-3:]
+
+    for aspect, bucket in aspect_distribution.items():
+        negative_count = bucket["negative"]
+        total_count = negative_count + bucket["positive"] + bucket["neutral"] + bucket["mixed"]
+        negative_ratio = negative_count / total_count if total_count else 0.0
+        if negative_count >= settings.NEGATIVE_TREND_MIN_COUNT and negative_ratio >= settings.NEGATIVE_TREND_RATIO:
+            severity = "critical" if negative_ratio >= 0.80 else "high"
+            trend = f"{negative_count} negative comments out of {total_count} detected for {aspect}"
+            alert = CoordinatorAlert(
+                severity=severity,
+                category="student_voice",
+                aspect=aspect,
+                trend=trend,
+                supporting_feedback=json.dumps(bucket["evidence"]),
+                recommendation=f"Review {aspect.lower()} immediately and coordinate a corrective action with the relevant supervisor.",
+            )
+            db.add(alert)
+            alerts.append(
+                {
+                    "severity": severity,
+                    "category": "student_voice",
+                    "aspect": aspect,
+                    "trend": trend,
+                    "supporting_anonymised_feedback": bucket["evidence"],
+                    "recommended_coordinator_attention": alert.recommendation,
+                }
+            )
+    if alerts:
+        db.commit()
+
+    anonymized_rows = [
+        {
+            "id": item.id,
+            "category": item.category,
+            "rating": item.rating,
+            "comment": item.comment,
+            "created_at": item.created_at,
+        }
+        for item in rows
+    ]
+    return {
+        "feedback_count": len(rows),
+        "sentiment_distribution": sentiment_distribution,
+        "aspect_distribution": {
+            name: {key: value for key, value in bucket.items() if key != "evidence"}
+            for name, bucket in aspect_distribution.items()
+        },
+        "category_distribution": category_distribution,
+        "alerts": alerts,
+        "anonymised_feedback": anonymized_rows[:100],
+        "anonymisation": "No student or account identifiers are exposed in this faculty/coordinator response.",
     }
 
 

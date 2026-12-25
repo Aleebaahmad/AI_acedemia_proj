@@ -381,3 +381,61 @@ def test_project_delete_preserves_unowned_records_and_cascades_reports(client: T
     reports_after = client.get("/api/v1/reports", headers=headers)
     assert reports_after.status_code == 200
     assert reports_after.json() == []
+
+
+def test_role_guard_batch_import_and_novelty_classification(client: TestClient):
+    headers = _register_and_headers(client, "student@edu.org", "Student")
+
+    batch = client.post("/api/v1/analysis/batch", headers=headers)
+    assert batch.status_code == 403
+
+    coordinator = client.get("/api/v1/feedback/coordinator/analytics", headers=headers)
+    assert coordinator.status_code == 403
+
+    imported = client.post(
+        "/api/v1/papers/external/import",
+        headers=headers,
+        json={
+            "title": "A Reproducible Research Record",
+            "abstract": "This record is used to verify repository corpus ingestion.",
+            "authors": ["Test Author"],
+            "publication": "Test Conference",
+            "year": 2026,
+            "source": "dblp",
+            "external_id": "test/dblp/2026",
+            "url": "https://example.org/test",
+        },
+    )
+    assert imported.status_code == 201, imported.text
+
+    duplicate = client.post(
+        "/api/v1/papers/external/import",
+        headers=headers,
+        json={
+            "title": "A Reproducible Research Record",
+            "abstract": "This record is used to verify repository corpus ingestion.",
+            "authors": ["Test Author"],
+            "publication": "Test Conference",
+            "year": 2026,
+            "source": "dblp",
+            "external_id": "test/dblp/2026",
+            "url": "https://example.org/test",
+        },
+    )
+    assert duplicate.status_code == 409
+
+    quick = client.post(
+        "/api/v1/analysis/quick",
+        headers=headers,
+        json={
+            "title": "A Reproducible Research Record",
+            "domain": "Software Engineering",
+            "abstract": "This record is used to verify repository corpus ingestion and similarity.",
+            "problem_statement": "Verify that imported metadata is included in stored corpus comparisons.",
+            "methodology": "Compare text using TF-IDF and report transparent thresholds.",
+        },
+    )
+    assert quick.status_code == 200
+    novelty = quick.json()["novelty"]
+    assert "classification" in novelty
+    assert "classification_thresholds" in novelty

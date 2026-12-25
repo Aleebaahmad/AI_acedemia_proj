@@ -11,6 +11,8 @@ import PapersPage from "./pages/PapersPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import ReportsPage from "./pages/ReportsPage";
+import BatchPage from "./pages/BatchPage";
+import AdminPage from "./pages/AdminPage";
 
 function App() {
   return (
@@ -37,6 +39,8 @@ function App() {
             <Route path="/papers" element={<PapersPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
+            <Route path="/batch" element={<BatchPage />} />
+            <Route path="/admin" element={<AdminPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

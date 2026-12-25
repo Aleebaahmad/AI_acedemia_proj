@@ -116,6 +116,7 @@ export const projectsApi = {
 export const analysisApi = {
   quick: (payload) =>
     apiRequest("/api/v1/analysis/quick", { method: "POST", body: JSON.stringify(payload) }),
+  batch: () => apiRequest("/api/v1/analysis/batch", { method: "POST" }),
 };
 
 export const papersApi = {
@@ -142,6 +143,16 @@ export const reportsApi = {
 export const feedbackApi = {
   list: () => apiRequest("/api/v1/feedback"),
   analytics: () => apiRequest("/api/v1/feedback/analytics"),
+  coordinatorAnalytics: () => apiRequest("/api/v1/feedback/coordinator/analytics"),
   submit: (payload) =>
     apiRequest("/api/v1/feedback", { method: "POST", body: JSON.stringify(payload) }),
+};
+
+export const authAdminApi = {
+  users: () => apiRequest("/api/v1/auth/users"),
+  updateRole: (id, role) =>
+    apiRequest(`/api/v1/auth/users/${id}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
 };

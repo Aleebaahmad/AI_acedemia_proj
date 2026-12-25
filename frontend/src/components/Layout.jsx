@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard" },
   { to: "/projects", label: "Research Projects" },
   { to: "/analyze", label: "Idea Analyzer" },
@@ -16,6 +16,16 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navigate = useNavigate();
+  const elevatedRole = ["coordinator", "administrator", "admin"].includes(user?.role);
+  const navItems = elevatedRole
+    ? [
+        ...BASE_NAV_ITEMS,
+        { to: "/batch", label: "Batch Duplication" },
+        ...(user?.role === "administrator" || user?.role === "admin"
+          ? [{ to: "/admin", label: "User & Roles" }]
+          : []),
+      ]
+    : BASE_NAV_ITEMS;
 
   const handleLogout = () => {
     logout();
@@ -53,7 +63,7 @@ export default function Layout() {
           </NavLink>
 
           <nav className="mt-6 flex flex-col gap-1.5">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

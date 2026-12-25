@@ -184,7 +184,7 @@ def get_current_user(
             email=email,
             full_name=full_name,
             institution=metadata.get("institution"),
-            role="researcher",
+            role="student",
             auth_provider=claims.get("provider", "supabase"),
         )
         db.add(user)
@@ -192,3 +192,24 @@ def get_current_user(
         db.refresh(user)
 
     return user
+
+
+def require_roles(*allowed_roles: str):
+    """FastAPI dependency that rejects users without an approved role."""
+    normalized = {role.strip().lower() for role in allowed_roles}
+
+    def role_guard(current_user: User = Depends(get_current_user)) -> User:
+        role = (current_user.role or "student").strip().lower()
+        aliases = {
+            "admin": "administrator",
+            "fyp_coordinator": "coordinator",
+            "researcher": "student",
+        }
+        if aliases.get(role, role) not in normalized:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to access this resource.",
+            )
+        return current_user
+
+    return role_guard

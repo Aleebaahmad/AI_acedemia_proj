@@ -119,3 +119,38 @@ class Report(Base):
     report_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     report_data: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class CoordinatorAlert(Base):
+    """Configurable negative-trend alert for faculty/coordinator review."""
+
+    __tablename__ = "coordinator_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    category: Mapped[str] = mapped_column(String(50), nullable=False)
+    aspect: Mapped[str] = mapped_column(String(100), nullable=False)
+    trend: Mapped[str] = mapped_column(Text, nullable=False)
+    supporting_feedback: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    recommendation: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class ResearchRecord(Base):
+    """External or repository research metadata imported for duplication comparison."""
+
+    __tablename__ = "research_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    abstract: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    authors: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    publication: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

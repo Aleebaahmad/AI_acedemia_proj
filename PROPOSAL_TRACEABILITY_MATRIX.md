@@ -1,5 +1,22 @@
 # AcademiaIQ Proposal Traceability Matrix
 
+## Final implementation status update
+
+| Area | Status |
+|---|---|
+| Proposal submission and revision | Implemented and API-tested |
+| Configurable duplicate/overlap/novel thresholds | Implemented and verified in API output |
+| Ranked real-corpus similarity | Implemented with TF-IDF; semantic/FAISS optional |
+| Batch repository clustering | Implemented with TF-IDF/KMeans fallback |
+| Student voice collection | Implemented |
+| English/Roman Urdu lexical support | Partially implemented; model benchmark blocked by dataset |
+| Aspect and negative-trend alerts | Implemented |
+| Role assignment and backend permission guards | Implemented |
+| External scholarly search/import | Implemented; live metadata requires network/API availability |
+| Docker and CI | Implemented |
+| PostgreSQL/Supabase/Redis | Local-ready with external credentials/config required |
+| Labelled model evaluation | Script implemented; real benchmark blocked by labelled department data |
+
 The original proposal document was not present in the repository, so this matrix uses the supplied proposal requirements and existing implementation.
 
 | Requirement | Existing implementation | Status | Missing/blocked component | Verification |

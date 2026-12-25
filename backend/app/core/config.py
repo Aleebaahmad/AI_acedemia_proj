@@ -32,6 +32,17 @@ class Settings(BaseSettings):
 
     ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 
+    DUPLICATE_NOVELTY_THRESHOLD: float = 0.15
+    OVERLAP_NOVELTY_THRESHOLD: float = 0.35
+    SEMANTIC_MODEL: str = "sentence-transformers/all-mpnet-base-v2"
+    NEGATIVE_TREND_MIN_COUNT: int = 3
+    NEGATIVE_TREND_RATIO: float = 0.60
+    REDIS_URL: str = ""
+    BOOTSTRAP_ADMIN_EMAIL: str = ""
+    SEMANTIC_SCHOLAR_API_KEY: str = ""
+    DBLP_API_URL: str = "https://dblp.org/search/publ/api"
+    SEMANTIC_SCHOLAR_API_URL: str = "https://api.semanticscholar.org/graph/v1"
+
     @property
     def effective_database_url(self) -> str:
         """Return configured Postgres/Supabase URL or fall back to local SQLite."""

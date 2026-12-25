@@ -8,10 +8,15 @@ from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user
 from app.database.session import get_db
-from app.models.research import PaperAnalysis, Project, User
-from app.schemas.research import PaperAnalysisOut
+from app.models.research import PaperAnalysis, Project, ResearchRecord, User
+from app.schemas.research import (
+    ExternalImportRequest,
+    ExternalSearchRequest,
+    PaperAnalysisOut,
+)
 from app.services.corpus_helper import build_reference_corpus, serialize_paper
 from app.services.paper_analyzer import analyze_paper_document
+from app.services.external_research import search_dblp, search_semantic_scholar
 
 
 router = APIRouter(prefix="/api/v1/papers", tags=["Paper Analysis"])
@@ -97,6 +102,62 @@ async def upload_and_analyze_paper(
     db.commit()
     db.refresh(record)
     return serialize_paper(record)
+
+
+@router.post("/external/search")
+def search_external_research(
+    payload: ExternalSearchRequest,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Search live Semantic Scholar and/or DBLP metadata."""
+    _ = current_user
+    records = []
+    sources = {source.lower() for source in payload.sources}
+    if "semantic_scholar" in sources:
+        records.extend(search_semantic_scholar(payload.query, payload.limit))
+    if "dblp" in sources:
+        records.extend(search_dblp(payload.query, payload.limit))
+    return {"query": payload.query, "count": len(records), "records": records}
+
+
+@router.post("/external/import", status_code=status.HTTP_201_CREATED)
+def import_external_research(
+    payload: ExternalImportRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Import one external metadata record once and add it to the local comparison corpus."""
+    key = f"{payload.source}:{payload.external_id}"
+    existing = db.query(ResearchRecord).filter(
+        ResearchRecord.user_id == current_user.id,
+        ResearchRecord.external_id == payload.external_id,
+        ResearchRecord.source == payload.source,
+    ).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="This research record has already been imported.")
+
+    record = ResearchRecord(
+        user_id=current_user.id,
+        title=payload.title,
+        abstract=payload.abstract,
+        authors=json.dumps(payload.authors),
+        year=payload.year,
+        publication=payload.publication,
+        source=payload.source,
+        external_id=payload.external_id,
+        url=payload.url,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {
+        "id": record.id,
+        "title": record.title,
+        "source": record.source,
+        "external_id": record.external_id,
+        "key": key,
+        "message": "External research record imported into the repository corpus.",
+    }
 
 
 @router.delete("/{paper_id}", status_code=status.HTTP_204_NO_CONTENT)

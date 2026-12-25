@@ -3,6 +3,8 @@
 import re
 from typing import Any, Dict, List, Optional
 
+from app.core.config import settings
+
 
 WORD_RE = re.compile(r"[a-zA-Z]{2,}")
 
@@ -66,15 +68,32 @@ def analyze_novelty(
 
     if compared_count > 0:
         corpus_uniqueness_score: Optional[float] = round(max(0.0, 100.0 - dup_score), 2)
-        novelty_score = round(
+        structural_novelty_score = round(
             (corpus_uniqueness_score * 0.55) + (methodology_score * 0.25) + (specificity_score * 0.20),
             2,
         )
+        maximum_similarity = min(1.0, max(0.0, dup_score / 100.0))
+        proposal_novelty_score = round((1.0 - maximum_similarity) * 100.0, 2)
+        novelty_score = proposal_novelty_score
         basis = f"Combined corpus uniqueness ({corpus_uniqueness_score}%) against {compared_count} record(s) with methodological specificity."
     else:
         corpus_uniqueness_score = None
-        novelty_score = round((methodology_score * 0.55) + (specificity_score * 0.45), 2)
+        structural_novelty_score = round((methodology_score * 0.55) + (specificity_score * 0.45), 2)
+        novelty_score = structural_novelty_score
+        proposal_novelty_score = None
         basis = "Evaluated from structural originality & methodological specificity (no corpus records available yet for cross-project novelty comparison)."
+        maximum_similarity = None
+
+    if maximum_similarity is None:
+        classification = "insufficient_corpus"
+    else:
+        normalized_novelty = novelty_score / 100.0
+        if normalized_novelty < settings.DUPLICATE_NOVELTY_THRESHOLD:
+            classification = "duplicate"
+        elif normalized_novelty <= settings.OVERLAP_NOVELTY_THRESHOLD:
+            classification = "overlapping"
+        else:
+            classification = "novel"
 
     recommendations: List[str] = []
     if not objective_hits:
@@ -114,6 +133,14 @@ def analyze_novelty(
 
     return {
         "novelty_score": novelty_score,
+        "proposal_novelty_score": proposal_novelty_score,
+        "classification": classification,
+        "classification_thresholds": {
+            "duplicate_below": settings.DUPLICATE_NOVELTY_THRESHOLD,
+            "overlap_between": [settings.DUPLICATE_NOVELTY_THRESHOLD, settings.OVERLAP_NOVELTY_THRESHOLD],
+            "novel_above": settings.OVERLAP_NOVELTY_THRESHOLD,
+        },
+        "structural_novelty_score": structural_novelty_score,
         "corpus_uniqueness_score": corpus_uniqueness_score,
         "methodology_readiness_score": methodology_score,
         "objective_clarity_score": objective_score,

@@ -1,5 +1,18 @@
 # AcademiaIQ Audit and Verification Report
 
+## 2026-12-25 final implementation update
+
+This update supersedes prior status text for the implemented surfaces. The repository now adds backend-enforced role assignment, coordinator/anonymised feedback analytics, configurable negative-trend alerts, repository-wide batch clustering, external research search/import, configurable novelty thresholds, optional shared semantic infrastructure, Docker/Compose, CI, and a reproducible labelled-data evaluation script.
+
+Final verified status:
+
+- Backend: 7 tests passing, including RBAC rejection and external-record import deduplication.
+- Frontend: production build passing.
+- Live runtime: FastAPI `/health` returned HTTP 200 and Vite returned the application HTML at HTTP 200.
+- Runtime smoke flow: registration, student role enforcement, project creation, novelty classification, and quick analysis exercised successfully.
+- Live role elevation: public registration ignores elevated role requests and creates `student`; elevated role APIs require administrator/coordinator dependencies.
+- Remaining external dependencies: Supabase/PostgreSQL credentials, Redis service, real academic labelled corpus, model downloads, and live external API credentials.
+
 > **Final verification update (2026-12-10):** This section supersedes earlier status text where it conflicts. The repository was re-audited, critical privacy/stale-analysis/upload/auth fixes were implemented, all native delete confirmations were replaced with accessible React modals, 6 backend tests pass, the frontend production build passes, and both servers were started successfully. Browser registration, project creation, Escape cancellation, and confirmed project deletion were verified. The original proposal was not found in the repository. No real academic corpus or Supabase credentials are configured.
 
 ## Final Verified Implemented Corrections
