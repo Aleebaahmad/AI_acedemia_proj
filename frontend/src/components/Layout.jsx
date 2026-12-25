@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 
 const BASE_NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/invoices", label: "Student Invoice" },
   { to: "/projects", label: "Research Projects" },
   { to: "/analyze", label: "Idea Analyzer" },
   { to: "/papers", label: "Paper Analysis" },
@@ -16,16 +17,21 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navigate = useNavigate();
-  const elevatedRole = ["coordinator", "administrator", "admin"].includes(user?.role);
-  const navItems = elevatedRole
+  const role = (user?.role || "").trim().toLowerCase();
+  const approverRole = role === "hod" || role === "instructor";
+  const elevatedRole = ["coordinator", "administrator", "admin"].includes(role);
+  const navItems = approverRole
     ? [
+        { to: "/dashboard", label: "Dashboard" },
+        { to: "/approvals", label: "Approval Requests" },
+      ]
+    : [
         ...BASE_NAV_ITEMS,
-        { to: "/batch", label: "Batch Duplication" },
-        ...(user?.role === "administrator" || user?.role === "admin"
+        ...(elevatedRole ? [{ to: "/batch", label: "Batch Duplication" }] : []),
+        ...(role === "administrator" || role === "admin"
           ? [{ to: "/admin", label: "User & Roles" }]
           : []),
-      ]
-    : BASE_NAV_ITEMS;
+      ];
 
   const handleLogout = () => {
     logout();

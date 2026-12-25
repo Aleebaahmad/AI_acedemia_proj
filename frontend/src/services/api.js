@@ -85,6 +85,32 @@ export async function apiRequest(path, options = {}) {
   return data;
 }
 
+export async function downloadWithAuth(path) {
+  const token = getStoredToken();
+  const headers = new Headers();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers });
+  } catch {
+    throw new Error(
+      "Unable to reach the AcademiaIQ backend server. Verify FastAPI is running on port 8000."
+    );
+  }
+  if (!response.ok) {
+    let message = `Download failed (${response.status})`;
+    try {
+      const data = await response.json();
+      message = formatErrorDetail(data, message);
+    } catch {
+      // Keep the default message when the error body is not JSON.
+    }
+    throw new Error(message);
+  }
+  return response.blob();
+}
+
 export const healthApi = {
   check: () => apiRequest("/health"),
 };
@@ -154,5 +180,65 @@ export const authAdminApi = {
     apiRequest(`/api/v1/auth/users/${id}/role`, {
       method: "PATCH",
       body: JSON.stringify({ role }),
+    }),
+  faculty: () => apiRequest("/api/v1/auth/faculty"),
+  updateFacultyEmail: (id, email) =>
+    apiRequest(`/api/v1/auth/faculty/${id}/email`, {
+      method: "PATCH",
+      body: JSON.stringify({ email }),
+    }),
+};
+
+export const invoicesApi = {
+  list: () => apiRequest("/api/v1/invoices"),
+  submit: (file, route, note) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (route) formData.append("route", route);
+    if (note) formData.append("note", note);
+    return apiRequest("/api/v1/invoices/submit", { method: "POST", body: formData });
+  },
+  pending: () => apiRequest("/api/v1/invoices/pending"),
+  approveById: (id) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/approve`, { method: "POST" }),
+  rejectById: (id, note) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  resend: (id) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/resend`, { method: "POST" }),
+  downloadFile: (id) => downloadWithAuth(`/api/v1/invoices/applications/${id}/file`),
+  actionInfo: (token) => apiRequest(`/api/v1/invoices/action/${token}`),
+  approve: (token) =>
+    apiRequest(`/api/v1/invoices/action/${token}/approve`, { method: "POST" }),
+  reject: (token, note) =>
+    apiRequest(`/api/v1/invoices/action/${token}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+};
+
+export const approvalsApi = {
+  pending: () => apiRequest("/api/v1/approvals/pending"),
+  counts: () => apiRequest("/api/v1/approvals/counts"),
+  approve: (requestType, id) =>
+    apiRequest(`/api/v1/approvals/${requestType}/${id}/approve`, { method: "POST" }),
+  reject: (requestType, id, note) =>
+    apiRequest(`/api/v1/approvals/${requestType}/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  resend: (requestType, id) =>
+    apiRequest(`/api/v1/approvals/${requestType}/${id}/resend`, { method: "POST" }),
+};
+
+export const supervisorRequestsApi = {
+  list: () => apiRequest("/api/v1/supervisor-requests"),
+  options: () => apiRequest("/api/v1/supervisor-requests/options"),
+  create: (payload) =>
+    apiRequest("/api/v1/supervisor-requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };

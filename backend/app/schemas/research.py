@@ -149,7 +149,7 @@ class DashboardSummaryOut(BaseModel):
 
 
 class RoleUpdateRequest(BaseModel):
-    role: str = Field(..., pattern="^(student|supervisor|coordinator|administrator)$")
+    role: str = Field(..., pattern="^(student|hod|instructor|supervisor|coordinator|administrator)$")
 
 
 class ExternalSearchRequest(BaseModel):

@@ -9,12 +9,15 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.analysis import router as analysis_router
+from app.api.approvals import router as approvals_router
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
 from app.api.feedback import router as feedback_router
+from app.api.invoices import router as invoices_router
 from app.api.papers import router as papers_router
 from app.api.projects import router as projects_router
 from app.api.reports import router as reports_router
+from app.api.supervisor_requests import router as supervisor_requests_router
 from app.core.config import settings
 from app.database.session import get_db, init_db
 from app.database.session import SessionLocal
@@ -22,6 +25,15 @@ from app.services.duplication_engine import load_local_dataset_records
 
 
 logger = logging.getLogger("academia_iq")
+
+# Show Student Invoice and SMTP log lines in the backend console.
+if not logger.handlers:
+    _console_handler = logging.StreamHandler()
+    _console_handler.setFormatter(
+        logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+    )
+    logger.addHandler(_console_handler)
+    logger.setLevel(logging.INFO)
 
 
 @asynccontextmanager
@@ -151,3 +163,6 @@ app.include_router(feedback_router)
 app.include_router(analysis_router)
 app.include_router(papers_router)
 app.include_router(reports_router)
+app.include_router(invoices_router)
+app.include_router(approvals_router)
+app.include_router(supervisor_requests_router)

@@ -90,27 +90,45 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">Novelty &amp; Duplication</h2>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-200">FYP Novelty Detector</h2>
+              <span className="shrink-0 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
+                Not active
+              </span>
+            </div>
             <p className="mt-2 text-sm text-slate-400">
-              Compare abstracts and problem statements with TF-IDF n-gram cosine similarity and
-              shared term diagnostics.
+              Checks how new an FYP idea is against existing projects and research titles.
             </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">Paper Section Analysis</h2>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-200">
+                Research Duplication Detector
+              </h2>
+              <span className="shrink-0 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
+                Not active
+              </span>
+            </div>
             <p className="mt-2 text-sm text-slate-400">
-              Upload PDF, TXT, or Markdown drafts to extract keywords, detect academic sections, and
-              measure clarity.
+              Measures text overlap between a proposal and the existing project corpus.
             </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">Automated Reports</h2>
+          <Link
+            to={user ? "/invoices" : "/login"}
+            className="block rounded-xl border border-blue-500/40 bg-slate-900 p-5 hover:border-blue-400 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-white">Student Invoice</h2>
+              <span className="shrink-0 whitespace-nowrap rounded bg-blue-600/20 px-2 py-0.5 text-[11px] text-blue-300">
+                Active
+              </span>
+            </div>
             <p className="mt-2 text-sm text-slate-400">
-              Compile project metrics, paper findings, and feedback into downloadable Markdown
-              evaluation reports.
+              Student application assistant. Upload an application and route it by email to the
+              HOD and the teacher for approval.
             </p>
-          </div>
+          </Link>
         </div>
 
         {/* Live System Connectivity Card */}

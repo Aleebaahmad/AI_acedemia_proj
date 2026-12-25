@@ -1,0 +1,1210 @@
+"""Business logic for the Student Invoice module.
+
+Handles file validation, text extraction, instructor matching, token handling,
+email sending (SMTP or DEV MODE console output), and approval routing.
+
+Routes:
+- hod_then_instructor: student upload -> HOD email -> HOD approve -> instructor email
+  -> instructor approve or reject.
+- hod_only: student upload -> HOD email -> HOD approve or reject.
+- instructor_only: student upload -> instructor email -> instructor approve or reject.
+
+Approvers can also act from their login pages.
+"""
+
+import html as html_lib
+import logging
+import re
+import secrets
+import smtplib
+import ssl
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from io import BytesIO
+from pathlib import Path
+from typing import List, Optional, Tuple
+from uuid import uuid4
+
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.config import BASE_DIR, settings
+from app.models.invoices import Application, ApplicationToken, Instructor, utc_now
+from app.models.research import User
+from app.schemas.approvals import ApprovalItemOut
+from app.schemas.invoices import ActionInfoOut, ActionResponse, ApplicationOut
+
+
+logger = logging.getLogger("academia_iq")
+
+UPLOAD_DIR = BASE_DIR / "uploads"
+MAX_ATTACH_BYTES = 10 * 1024 * 1024
+MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_UPLOAD_BYTES = MAX_FILE_BYTES
+ALLOWED_EXTENSIONS = (".pdf", ".docx")
+
+STATUS_PENDING_HOD = "Pending at HOD"
+STATUS_PENDING_INSTRUCTOR = "Pending at Instructor"
+STATUS_PENDING_TEACHER = STATUS_PENDING_INSTRUCTOR  # backward-compatible alias
+STATUS_APPROVED = "Approved"
+STATUS_REJECTED = "Rejected"
+
+ROUTE_HOD_THEN_INSTRUCTOR = "hod_then_instructor"
+ROUTE_HOD_ONLY = "hod_only"
+ROUTE_INSTRUCTOR_ONLY = "instructor_only"
+ROUTE_LABELS = {
+    ROUTE_HOD_THEN_INSTRUCTOR: "HOD then Instructor",
+    ROUTE_HOD_ONLY: "HOD only",
+    ROUTE_INSTRUCTOR_ONLY: "Instructor only",
+}
+ROUTES = tuple(ROUTE_LABELS.keys())
+
+ROLE_ALIASES = {
+    "researcher": "student",
+    "admin": "administrator",
+    "fyp_coordinator": "coordinator",
+    "teacher": "instructor",
+}
+
+HOD_NOT_FOUND_MESSAGE = (
+    "Your application must include the full name of the HOD it is addressed to."
+)
+INSTRUCTOR_NOT_FOUND_MESSAGE = (
+    "Your application must include the full name of the instructor it is addressed to."
+)
+FACULTY_NO_EMAIL_MESSAGE = (
+    "This faculty member has no email address yet. Ask the administrator to add it."
+)
+
+INSTRUCTOR_TYPE_LABELS = {
+    "supervisor": "Supervisor / Co-supervisor",
+    "co_supervisor": "Co-supervisor",
+}
+SUPERVISOR_TYPES = ("supervisor", "co_supervisor")
+
+
+def instructor_type_label(value: Optional[str]) -> str:
+    """Return the display label for an instructor type."""
+    return INSTRUCTOR_TYPE_LABELS.get(value or "", value or "")
+
+
+def has_email(instructor: Optional[Instructor]) -> bool:
+    return bool(instructor is not None and (instructor.email or "").strip())
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _normalize_space(text: Optional[str]) -> str:
+    return re.sub(r"\s+", " ", (text or "")).strip().lower()
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite returns naive datetimes. Treat them as UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+# Public alias used by other services.
+as_utc = _as_utc
+
+
+def _norm_role(user: User) -> str:
+    role = (user.role or "student").strip().lower()
+    return ROLE_ALIASES.get(role, role)
+
+
+def ensure_student(user: User) -> None:
+    if _norm_role(user) != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The Student Invoice page is for student accounts only.",
+        )
+
+
+def ensure_approver(db: Session, user: User) -> Tuple[Instructor, str]:
+    """Return the linked instructor row and normalized role for an approver."""
+    role = _norm_role(user)
+    if role not in ("hod", "instructor"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This action is for HOD and instructor accounts only.",
+        )
+    instructor = db.query(Instructor).filter(Instructor.user_id == user.id).first()
+    if instructor is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is not linked to an instructor profile.",
+        )
+    return instructor, role
+
+
+# ---------------------------------------------------------------------------
+# Text extraction
+# ---------------------------------------------------------------------------
+
+def extract_text(filename: str, content: bytes) -> str:
+    """Extract plain text from a .pdf or .docx file."""
+    lower_name = filename.lower()
+    if lower_name.endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(BytesIO(content))
+            pages = [page.extract_text() or "" for page in reader.pages]
+            return "\n".join(pages).strip()
+        except Exception:
+            logger.exception("PDF text extraction failed for %s", filename)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Could not read the PDF file. Upload a valid .pdf document.",
+            )
+
+    if lower_name.endswith(".docx"):
+        try:
+            from docx import Document
+
+            document = Document(BytesIO(content))
+            parts = [paragraph.text for paragraph in document.paragraphs]
+            for table in document.tables:
+                for row in table.rows:
+                    parts.extend(cell.text for cell in row.cells)
+            return "\n".join(parts).strip()
+        except Exception:
+            logger.exception("DOCX text extraction failed for %s", filename)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Could not read the DOCX file. Upload a valid .docx document.",
+            )
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Only .docx and .pdf files are accepted.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Instructor directory matching
+# ---------------------------------------------------------------------------
+
+def _match_full_name(instructors: List[Instructor], text: str) -> Optional[Instructor]:
+    """Find the instructor whose full name appears in the text (case-insensitive)."""
+    normalized_text = _normalize_space(text)
+    matches: List[Instructor] = []
+    for instructor in instructors:
+        name = _normalize_space(instructor.name)
+        if name and name in normalized_text:
+            matches.append(instructor)
+    if not matches:
+        return None
+    matches.sort(key=lambda item: len(_normalize_space(item.name)), reverse=True)
+    return matches[0]
+
+
+def match_hod(db: Session, text: str) -> Optional[Instructor]:
+    """Find the HOD whose full name appears in the document text."""
+    hods = db.query(Instructor).filter(Instructor.role == "hod").all()
+    return _match_full_name(hods, text)
+
+
+def match_teacher(
+    db: Session, text: str, exclude_id: Optional[int] = None
+) -> Optional[Instructor]:
+    """Find the supervisor or co-supervisor named in the document text.
+
+    When exclude_id is given (the matched HOD), other faculty are preferred.
+    This keeps a person who is both HOD and supervisor from taking the
+    instructor step when another instructor is named in the document.
+    """
+    teachers = (
+        db.query(Instructor)
+        .filter(Instructor.instructor_type.in_(SUPERVISOR_TYPES))
+        .all()
+    )
+    if exclude_id is not None:
+        others = [item for item in teachers if item.id != exclude_id]
+        match = _match_full_name(others, text)
+        if match is not None:
+            return match
+    return _match_full_name(teachers, text)
+
+
+def match_teacher_name(db: Session, teacher_name: Optional[str]) -> Optional[Instructor]:
+    """Match an optional typed teacher name against the instructor directory."""
+    query = _normalize_space(teacher_name)
+    if not query:
+        return None
+    best: Optional[Instructor] = None
+    teachers = (
+        db.query(Instructor)
+        .filter(Instructor.instructor_type.in_(SUPERVISOR_TYPES))
+        .all()
+    )
+    for instructor in teachers:
+        name = _normalize_space(instructor.name)
+        if not name:
+            continue
+        if query in name or name in query:
+            if best is None or len(name) > len(_normalize_space(best.name)):
+                best = instructor
+    return best
+
+
+# ---------------------------------------------------------------------------
+# Email sending
+# ---------------------------------------------------------------------------
+
+def build_action_url(token: str, action: str) -> str:
+    base = settings.FRONTEND_URL.strip().rstrip("/") or "http://localhost:5173"
+    return f"{base}/approval-action/{token}?action={action}"
+
+
+def build_download_url(token: str) -> str:
+    """Build a single-use file download link through the frontend proxy."""
+    base = settings.FRONTEND_URL.strip().rstrip("/") or "http://localhost:5173"
+    return f"{base}/api/v1/invoices/download/{token}"
+
+
+def resolve_file_path(application: Application) -> Path:
+    """Return the path of the stored upload for an application."""
+    return UPLOAD_DIR / Path(application.file_path).name
+
+
+def _attachment_for(application: Application) -> Optional[dict]:
+    """Read the uploaded application file as an email attachment."""
+    path = resolve_file_path(application)
+    if not path.exists():
+        return None
+    content = path.read_bytes()
+    lower = application.file_name.lower()
+    if lower.endswith(".pdf"):
+        return {
+            "filename": application.file_name,
+            "content": content,
+            "maintype": "application",
+            "subtype": "pdf",
+        }
+    return {
+        "filename": application.file_name,
+        "content": content,
+        "maintype": "application",
+        "subtype": "vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }
+
+
+def _file_size(application: Application) -> int:
+    if application.file_size:
+        return application.file_size
+    path = resolve_file_path(application)
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def send_email(
+    to_email: str,
+    subject: str,
+    body: str,
+    approve_url: str = "",
+    reject_url: str = "",
+    html_body: Optional[str] = None,
+    attachments: Optional[List[dict]] = None,
+) -> None:
+    """Send an email over SMTP, or print it to the backend console in DEV MODE."""
+    attachments = attachments or []
+    if not settings.smtp_configured:
+        lines = [
+            "",
+            "=" * 72,
+            "[DEV MODE] SMTP is not configured. The email was not sent.",
+            f"To: {to_email}",
+            f"Subject: {subject}",
+        ]
+        if approve_url:
+            lines.append(f"Approve link: {approve_url}")
+        if reject_url:
+            lines.append(f"Reject link:  {reject_url}")
+        for att in attachments:
+            lines.append(f"Attachment: {att['filename']} ({len(att['content'])} bytes)")
+        lines.extend(["-" * 72, body, "=" * 72, ""])
+        print("\n".join(lines), flush=True)
+        logger.info(
+            "DEV MODE: SMTP is not configured. Email not sent to %s (subject: %s).",
+            to_email, subject,
+        )
+        return
+
+    message = EmailMessage()
+    message["From"] = settings.smtp_from_address
+    message["To"] = to_email
+    message["Subject"] = subject
+    message.set_content(body)
+    if html_body:
+        message.add_alternative(html_body, subtype="html")
+    for att in attachments:
+        message.add_attachment(
+            att["content"],
+            maintype=att["maintype"],
+            subtype=att["subtype"],
+            filename=att["filename"],
+        )
+
+    host = settings.SMTP_HOST.strip()
+    port = int(settings.SMTP_PORT or 587)
+    user = settings.SMTP_USER.strip()
+    password = settings.SMTP_PASSWORD
+
+    server = None
+    try:
+        if port == 465:
+            # Port 465 uses SSL from the start.
+            server = smtplib.SMTP_SSL(
+                host, port, timeout=20, context=ssl.create_default_context()
+            )
+        else:
+            server = smtplib.SMTP(host, port, timeout=20)
+            server.ehlo()
+            # Port 587 must use STARTTLS. Other ports use it when offered.
+            if port == 587 or server.has_extn("starttls"):
+                server.starttls(context=ssl.create_default_context())
+                server.ehlo()
+        if user:
+            server.login(user, password)
+        server.sendmail(settings.smtp_from_address, [to_email], message.as_string())
+        names = ", ".join(att["filename"] for att in attachments)
+        logger.info(
+            "SMTP email sent to %s from %s via %s:%s (subject: %s%s).",
+            to_email, settings.smtp_from_address, host, port, subject,
+            f", attachments: {names}" if names else "",
+        )
+    except smtplib.SMTPAuthenticationError as exc:
+        # The error text does not contain the password. Never log it.
+        logger.error(
+            "SMTP login failed for %s on %s:%s: %s. Check SMTP_USER and SMTP_PASSWORD.",
+            user or "(no user)", host, port, exc,
+        )
+        raise
+    except (smtplib.SMTPException, OSError) as exc:
+        logger.error(
+            "SMTP error on %s:%s: %s: %s", host, port, type(exc).__name__, exc
+        )
+        raise
+    finally:
+        if server is not None:
+            try:
+                server.quit()
+            except (smtplib.SMTPException, OSError):
+                pass
+
+
+def build_email_html(
+    intro_lines: List[str],
+    info_rows: List[Tuple[str, str]],
+    message_text: str,
+    approve_url: str,
+    reject_url: str,
+    footer_lines: List[str],
+) -> str:
+    """Build an HTML email body with info rows and Approve / Reject buttons."""
+    def esc(value: str) -> str:
+        return html_lib.escape(str(value or ""))
+
+    intro_html = "".join(
+        f"<p style='margin:0 0 12px 0;'>{esc(line)}</p>" for line in intro_lines
+    )
+    rows_html = "".join(
+        "<tr>"
+        f"<td style='padding:6px 12px 6px 0;color:#64748b;vertical-align:top;'>{esc(label)}</td>"
+        f"<td style='padding:6px 0;color:#0f172a;vertical-align:top;'>{esc(value)}</td>"
+        "</tr>"
+        for label, value in info_rows
+    )
+    message_html = (
+        "<div style='margin:16px 0;padding:12px 14px;background:#f1f5f9;"
+        "border-radius:8px;'>"
+        "<div style='font-size:12px;color:#64748b;margin-bottom:4px;'>Message</div>"
+        f"<div style='white-space:pre-wrap;'>{esc(message_text)}</div>"
+        "</div>"
+    )
+    buttons_html = ""
+    if approve_url or reject_url:
+        parts = []
+        if approve_url:
+            parts.append(
+                f"<a href='{esc(approve_url)}' style='display:inline-block;"
+                "padding:10px 18px;margin-right:10px;border-radius:8px;"
+                "background:#059669;color:#ffffff;text-decoration:none;"
+                "font-weight:600;'>Approve</a>"
+            )
+        if reject_url:
+            parts.append(
+                f"<a href='{esc(reject_url)}' style='display:inline-block;"
+                "padding:10px 18px;border-radius:8px;border:1px solid #e11d48;"
+                "color:#e11d48;text-decoration:none;font-weight:600;'>Reject</a>"
+            )
+        buttons_html = (
+            "<div style='margin:20px 0 8px 0;'>" + "".join(parts) + "</div>"
+        )
+    footer_html = "".join(
+        f"<p style='margin:8px 0 0 0;font-size:12px;color:#64748b;'>{esc(line)}</p>"
+        for line in footer_lines
+    )
+    return (
+        "<div style='font-family:Arial,Helvetica,sans-serif;font-size:14px;"
+        "line-height:1.5;color:#0f172a;max-width:600px;'>"
+        f"{intro_html}"
+        f"<table style='border-collapse:collapse;margin:12px 0;'>{rows_html}</table>"
+        f"{message_html}"
+        f"{buttons_html}"
+        f"{footer_html}"
+        "</div>"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tokens
+# ---------------------------------------------------------------------------
+
+def _new_token(db: Session, application_id: int, step: str) -> ApplicationToken:
+    token = ApplicationToken(
+        application_id=application_id,
+        step=step,
+        token=secrets.token_urlsafe(32),
+        used=False,
+        expires_at=datetime.now(timezone.utc)
+        + timedelta(hours=settings.INVOICE_TOKEN_EXPIRE_HOURS),
+    )
+    db.add(token)
+    return token
+
+
+def _invalidate_tokens(
+    db: Session, application_id: int, steps: Optional[List[str]] = None
+) -> None:
+    """Mark unused tokens as used. Limit to given steps when provided."""
+    query = db.query(ApplicationToken).filter(
+        ApplicationToken.application_id == application_id,
+        ApplicationToken.used == False,  # noqa: E712
+    )
+    if steps:
+        query = query.filter(ApplicationToken.step.in_(steps))
+    query.update({"used": True})
+
+
+def _send_approval_request(
+    db: Session,
+    application: Application,
+    recipient: Instructor,
+    student: User,
+    token: str,
+    step: str,
+    approved_by_hod: bool = False,
+) -> None:
+    """Send one Student Invoice approval email to the HOD or the instructor."""
+    if not has_email(recipient):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FACULTY_NO_EMAIL_MESSAGE
+        )
+    approve_url = build_action_url(token, "approve")
+    reject_url = build_action_url(token, "reject")
+    hours = settings.INVOICE_TOKEN_EXPIRE_HOURS
+    route = application.route or ROUTE_HOD_THEN_INSTRUCTOR
+    route_label = ROUTE_LABELS.get(route, route)
+    student_line = f"{student.full_name} ({student.email})"
+    message_text = application.note or "(No message)"
+    hod = db.get(Instructor, application.recipient_id) if application.recipient_id else None
+    teacher = db.get(Instructor, application.teacher_id) if application.teacher_id else None
+
+    # Attach the file when it is 10 MB or smaller. Larger files get a single-use link.
+    attachments: List[dict] = []
+    attachment_lines: List[str] = []
+    if _file_size(application) > MAX_ATTACH_BYTES:
+        download_token = _new_token(db, application.id, "download")
+        download_url = build_download_url(download_token.token)
+        size_mb = round(_file_size(application) / (1024 * 1024), 1)
+        attachment_lines.append(
+            f"The uploaded file is larger than 10 MB ({size_mb} MB). "
+            "It is not attached to this email. Download it with this secure "
+            f"single-use link (valid for {hours} hours): {download_url}"
+        )
+        attachment_status = f"Not attached (larger than 10 MB). Single-use link included."
+    else:
+        attachment = _attachment_for(application)
+        if attachment is not None:
+            attachments.append(attachment)
+            attachment_lines.append(
+                f"The uploaded file is attached: {application.file_name}"
+            )
+            attachment_status = f"Attached: {application.file_name}"
+        else:
+            attachment_status = "File not found on the server."
+
+    info_rows: List[Tuple[str, str]] = [
+        ("Student", student_line),
+        ("Request type", "Student Invoice"),
+        ("Route", route_label),
+        ("Student message", message_text),
+        ("File", application.file_name),
+    ]
+    if hod is not None:
+        info_rows.append(("HOD", hod.name))
+    if teacher is not None:
+        info_rows.append(
+            (
+                "Instructor",
+                f"{teacher.name} ({instructor_type_label(teacher.instructor_type) or 'Instructor'})",
+            )
+        )
+    info_rows.append(("Attachment", attachment_status))
+
+    if step == "hod":
+        subject = f"Student Invoice: approval needed for {application.file_name}"
+        intro = [
+            f"{student_line} submitted a Student Invoice application.",
+        ]
+        if route == ROUTE_HOD_ONLY:
+            intro.append("This route needs only HOD approval. No instructor email will be sent.")
+            action_hint = "Approve to finish this request. Reject needs a short note."
+        else:
+            intro.append(
+                "The HOD must approve it first. After approval, the instructor gets a new email."
+            )
+            action_hint = (
+                "Approve to send the request to the instructor. Reject needs a short note."
+            )
+    elif step == "teacher" and approved_by_hod:
+        subject = f"Student Invoice: HOD approved {application.file_name}"
+        intro = [
+            f"The HOD approved the Student Invoice application from {student_line}.",
+            "The application is addressed to you as the instructor.",
+        ]
+        action_hint = "Approve to finish this request. Reject needs a short note."
+    else:
+        subject = f"Student Invoice: approval needed for {application.file_name}"
+        intro = [
+            f"{student_line} submitted a Student Invoice application.",
+            "The application is addressed to you as the instructor. It goes to you directly.",
+        ]
+        action_hint = "Approve to finish this request. Reject needs a short note."
+
+    body_lines = [
+        f"Dear {recipient.name},",
+        "",
+        *intro,
+        "",
+        f"Student: {student_line}",
+        "Request type: Student Invoice",
+        f"Route: {route_label}",
+    ]
+    if hod is not None:
+        body_lines.append(f"HOD: {hod.name}")
+    if teacher is not None:
+        body_lines.append(f"Instructor: {teacher.name}")
+    body_lines.extend(
+        [
+            f"File: {application.file_name}",
+            f"Student message: {message_text}",
+            "",
+            *attachment_lines,
+            "",
+            "Open one of the links below to approve or reject this request.",
+            f"Approve: {approve_url}",
+            f"Reject: {reject_url}",
+            "",
+            action_hint,
+            f"The link is valid for {hours} hours and works one time.",
+        ]
+    )
+    html_body = build_email_html(
+        intro_lines=intro,
+        info_rows=info_rows,
+        message_text=message_text,
+        approve_url=approve_url,
+        reject_url=reject_url,
+        footer_lines=[
+            *attachment_lines,
+            action_hint,
+            f"The link is valid for {hours} hours and works one time. "
+            "Open the Reject button to add a short rejection note.",
+        ],
+    )
+    send_email(
+        recipient.email,
+        subject,
+        "\n".join(body_lines),
+        approve_url=approve_url,
+        reject_url=reject_url,
+        html_body=html_body,
+        attachments=attachments,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Serialization
+# ---------------------------------------------------------------------------
+
+def serialize_application(db: Session, application: Application) -> ApplicationOut:
+    recipient = (
+        db.get(Instructor, application.recipient_id) if application.recipient_id else None
+    )
+    teacher = db.get(Instructor, application.teacher_id) if application.teacher_id else None
+    student = db.get(User, application.student_id) if application.student_id else None
+    route = application.route or ROUTE_HOD_THEN_INSTRUCTOR
+    hod = recipient if (recipient is not None and recipient.role == "hod") else None
+    return ApplicationOut(
+        id=application.id,
+        file_name=application.file_name,
+        route=route,
+        route_label=ROUTE_LABELS.get(route, route),
+        recipient_name=application.recipient_name,
+        recipient_role=(recipient.role if recipient else "teacher"),
+        hod_name=hod.name if hod else None,
+        hod_email=hod.email if hod else None,
+        teacher_name=teacher.name if teacher else None,
+        teacher_type=teacher.instructor_type if teacher else None,
+        student_name=student.full_name if student else None,
+        student_email=student.email if student else None,
+        note=application.note,
+        status=application.status,
+        rejection_note=application.rejection_note,
+        created_at=application.created_at,
+        updated_at=application.updated_at,
+    )
+
+
+def serialize_application_item(db: Session, application: Application) -> ApprovalItemOut:
+    """Turn a Student Invoice application into a unified panel item."""
+    app = serialize_application(db, application)
+    teacher = db.get(Instructor, application.teacher_id) if application.teacher_id else None
+    return ApprovalItemOut(
+        request_type="invoice",
+        type_label="Student Invoice",
+        id=application.id,
+        route=app.route,
+        route_label=app.route_label,
+        student_name=app.student_name,
+        student_email=app.student_email,
+        hod_name=app.hod_name,
+        hod_email=app.hod_email,
+        instructor_name=app.teacher_name,
+        instructor_email=teacher.email if teacher else None,
+        instructor_type=app.teacher_type,
+        message=application.note,
+        status=application.status,
+        rejection_note=application.rejection_note,
+        file_name=application.file_name,
+        has_file=bool(application.file_path),
+        created_at=application.created_at,
+        updated_at=application.updated_at,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Student operations
+# ---------------------------------------------------------------------------
+
+def list_applications(db: Session, current_user: User) -> List[ApplicationOut]:
+    ensure_student(current_user)
+    rows = (
+        db.query(Application)
+        .filter(Application.student_id == current_user.id)
+        .order_by(Application.created_at.desc())
+        .all()
+    )
+    return [serialize_application(db, row) for row in rows]
+
+
+def submit_application(
+    db: Session,
+    current_user: User,
+    filename: Optional[str],
+    content: bytes,
+    teacher_name: Optional[str],
+    note: Optional[str],
+    route: Optional[str] = None,
+) -> ApplicationOut:
+    ensure_student(current_user)
+
+    selected_route = (route or ROUTE_HOD_THEN_INSTRUCTOR).strip().lower()
+    if selected_route not in ROUTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Choose a valid approval route: HOD then Instructor, HOD only, "
+                "or Instructor only."
+            ),
+        )
+    needs_hod = selected_route in (ROUTE_HOD_THEN_INSTRUCTOR, ROUTE_HOD_ONLY)
+    needs_instructor = selected_route in (
+        ROUTE_HOD_THEN_INSTRUCTOR,
+        ROUTE_INSTRUCTOR_ONLY,
+    )
+
+    safe_name = (filename or "").split("/")[-1].split("\\")[-1].strip()
+    if not safe_name or not safe_name.lower().endswith(ALLOWED_EXTENSIONS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only .docx and .pdf files are accepted. Upload a Word or PDF file.",
+        )
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded file is empty.",
+        )
+    if len(content) > MAX_FILE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds the maximum allowed size of 25 MB.",
+        )
+
+    extracted = extract_text(safe_name, content)
+    if not extracted:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No text could be extracted from the file. Upload a document with readable text.",
+        )
+
+    hod: Optional[Instructor] = None
+    teacher: Optional[Instructor] = None
+
+    if needs_hod:
+        hod = match_hod(db, extracted)
+        if hod is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=HOD_NOT_FOUND_MESSAGE,
+            )
+
+    if needs_instructor:
+        teacher = match_teacher(db, extracted, exclude_id=hod.id if hod else None)
+        if teacher is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=INSTRUCTOR_NOT_FOUND_MESSAGE,
+            )
+
+    if hod is not None and not has_email(hod):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FACULTY_NO_EMAIL_MESSAGE
+        )
+    if teacher is not None and not has_email(teacher):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FACULTY_NO_EMAIL_MESSAGE
+        )
+
+    if teacher is not None and teacher_name and teacher_name.strip():
+        entered = match_teacher_name(db, teacher_name)
+        if entered is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "The teacher name you entered does not match an instructor in the "
+                    "instructor directory."
+                ),
+            )
+        if entered.id != teacher.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The teacher name you entered does not match the teacher named in the document.",
+            )
+
+    clean_note = (note or "").strip() or None
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    extension = ".pdf" if safe_name.lower().endswith(".pdf") else ".docx"
+    stored_name = f"{uuid4().hex}{extension}"
+    stored_path = UPLOAD_DIR / stored_name
+    stored_path.write_bytes(content)
+
+    try:
+        if selected_route == ROUTE_INSTRUCTOR_ONLY:
+            recipient_name = teacher.name
+            recipient_id = None
+            initial_status = STATUS_PENDING_INSTRUCTOR
+            step = "teacher"
+            recipient = teacher
+        else:
+            recipient_name = hod.name
+            recipient_id = hod.id
+            initial_status = STATUS_PENDING_HOD
+            step = "hod"
+            recipient = hod
+
+        application = Application(
+            student_id=current_user.id,
+            file_name=safe_name,
+            file_path=f"uploads/{stored_name}",
+            file_size=len(content),
+            extracted_text=extracted,
+            route=selected_route,
+            recipient_name=recipient_name,
+            recipient_id=recipient_id,
+            teacher_id=teacher.id if needs_instructor else None,
+            note=clean_note,
+            status=initial_status,
+        )
+        db.add(application)
+        db.flush()
+        token = _new_token(db, application.id, step)
+        db.flush()
+        _send_approval_request(
+            db,
+            application,
+            recipient,
+            current_user,
+            token.token,
+            step,
+            approved_by_hod=False,
+        )
+        db.commit()
+        db.refresh(application)
+        return serialize_application(db, application)
+    except HTTPException:
+        db.rollback()
+        stored_path.unlink(missing_ok=True)
+        raise
+    except Exception:
+        db.rollback()
+        stored_path.unlink(missing_ok=True)
+        target = "instructor" if selected_route == ROUTE_INSTRUCTOR_ONLY else "HOD"
+        logger.exception("Could not send the Student Invoice email to the %s", target)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not send the email to the {target}. Check the SMTP settings and try again.",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Approval state transitions
+# ---------------------------------------------------------------------------
+
+def _approve_at_hod(db: Session, application: Application) -> ActionResponse:
+    """Approve at HOD stage. Finish for HOD-only, or send to the instructor."""
+    if (application.route or ROUTE_HOD_THEN_INSTRUCTOR) == ROUTE_HOD_ONLY:
+        _invalidate_tokens(db, application.id, ["hod"])
+        application.status = STATUS_APPROVED
+        application.approved_by_hod = application.recipient_id
+        application.updated_at = utc_now()
+        db.commit()
+        return ActionResponse(
+            message="Application approved. The student can now see the Approved status.",
+            status=STATUS_APPROVED,
+        )
+
+    teacher = (
+        db.get(Instructor, application.teacher_id) if application.teacher_id else None
+    )
+    student = db.get(User, application.student_id)
+    if teacher is None or student is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The instructor or student for this application was not found.",
+        )
+    if not has_email(teacher):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FACULTY_NO_EMAIL_MESSAGE
+        )
+    _invalidate_tokens(db, application.id, ["hod"])
+    next_token = _new_token(db, application.id, "teacher")
+    application.status = STATUS_PENDING_INSTRUCTOR
+    application.approved_by_hod = application.recipient_id
+    application.updated_at = utc_now()
+    try:
+        db.flush()
+        _send_approval_request(
+            db,
+            application,
+            teacher,
+            student,
+            next_token.token,
+            "teacher",
+            approved_by_hod=True,
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        logger.exception("Could not send the Student Invoice email to the instructor")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not send the email to the instructor. Check the SMTP settings and try again.",
+        )
+    return ActionResponse(
+        message=f"Application approved and sent to {teacher.name} by email.",
+        status=STATUS_PENDING_INSTRUCTOR,
+    )
+
+
+def _approve_at_instructor(db: Session, application: Application) -> ActionResponse:
+    _invalidate_tokens(db, application.id, ["teacher"])
+    application.status = STATUS_APPROVED
+    application.approved_by_instructor = application.teacher_id
+    application.updated_at = utc_now()
+    db.commit()
+    return ActionResponse(
+        message="Application approved. The student can now see the Approved status.",
+        status=STATUS_APPROVED,
+    )
+
+
+def _reject_application(
+    db: Session,
+    application: Application,
+    note: Optional[str],
+    rejected_by_id: Optional[int] = None,
+) -> ActionResponse:
+    clean_note = (note or "").strip()
+    if not clean_note:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please write a short rejection note.",
+        )
+    application.status = STATUS_REJECTED
+    application.rejection_note = clean_note[:500]
+    application.rejected_by = rejected_by_id
+    application.updated_at = utc_now()
+    _invalidate_tokens(db, application.id)
+    db.commit()
+    return ActionResponse(
+        message="Application rejected. The student can now see your note.",
+        status=STATUS_REJECTED,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Public token operations (no login) for Student Invoice
+# ---------------------------------------------------------------------------
+
+def _resolve_token(
+    db: Session, token_value: str
+) -> Tuple[Optional[ApplicationToken], Optional[Application], str]:
+    record = (
+        db.query(ApplicationToken).filter(ApplicationToken.token == token_value).first()
+    )
+    if record is None or record.step == "download":
+        return None, None, "This action link is not valid."
+    if record.used:
+        return None, None, "This link has already been used."
+    if _as_utc(record.expires_at) < datetime.now(timezone.utc):
+        record.used = True
+        db.commit()
+        return None, None, "This link has expired."
+    application = db.get(Application, record.application_id)
+    if application is None:
+        return None, None, "This action link is not valid."
+    expected_status = (
+        STATUS_PENDING_HOD if record.step == "hod" else STATUS_PENDING_INSTRUCTOR
+    )
+    if application.status != expected_status:
+        return (
+            None,
+            None,
+            f"This link is no longer valid. The application is already {application.status}.",
+        )
+    return record, application, ""
+
+
+def get_action_info(db: Session, token_value: str) -> ActionInfoOut:
+    record, application, message = _resolve_token(db, token_value)
+    if record is None or application is None:
+        return ActionInfoOut(valid=False, message=message, step=None, application=None)
+    return ActionInfoOut(
+        valid=True,
+        message="Use the buttons below to approve or reject this application.",
+        step=record.step,
+        request_type="invoice",
+        item=serialize_application_item(db, application),
+        application=serialize_application(db, application),
+    )
+
+
+def approve_application(db: Session, token_value: str) -> ActionResponse:
+    record, application, message = _resolve_token(db, token_value)
+    if record is None or application is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
+    record.used = True
+    db.flush()
+
+    if record.step == "hod":
+        return _approve_at_hod(db, application)
+    return _approve_at_instructor(db, application)
+
+
+def reject_application(db: Session, token_value: str, note: Optional[str]) -> ActionResponse:
+    record, application, message = _resolve_token(db, token_value)
+    if record is None or application is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
+    record.used = True
+    db.flush()
+    rejected_by_id = (
+        application.recipient_id if record.step == "hod" else application.teacher_id
+    )
+    return _reject_application(db, application, note, rejected_by_id=rejected_by_id)
+
+
+# ---------------------------------------------------------------------------
+# Logged-in approver operations (HOD and instructor pages) for invoices
+# ---------------------------------------------------------------------------
+
+def list_approver_applications(db: Session, current_user: User) -> List[ApplicationOut]:
+    instructor, _role = ensure_approver(db, current_user)
+    query = db.query(Application).filter(
+        (Application.recipient_id == instructor.id)
+        | (Application.teacher_id == instructor.id)
+    )
+    rows = query.order_by(Application.created_at.desc()).all()
+    return [serialize_application(db, row) for row in rows]
+
+
+def _check_approver_stage(
+    application: Application, instructor: Instructor, role: str
+) -> str:
+    """Verify the approver owns the current step. Return 'hod' or 'teacher'.
+
+    The check uses the assignment, so a faculty member who is both HOD and
+    supervisor can act in both roles.
+    """
+    if application.status == STATUS_PENDING_HOD:
+        if application.recipient_id != instructor.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This application is not addressed to you.",
+            )
+        return "hod"
+    if application.status == STATUS_PENDING_INSTRUCTOR:
+        if application.teacher_id != instructor.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This application is not assigned to you.",
+            )
+        return "teacher"
+    if application.recipient_id == instructor.id or application.teacher_id == instructor.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"This application is already {application.status}.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="This application is not addressed to you.",
+    )
+
+
+def approve_application_as_user(
+    db: Session, application_id: int, current_user: User
+) -> ActionResponse:
+    instructor, role = ensure_approver(db, current_user)
+    application = db.get(Application, application_id)
+    if application is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+    step = _check_approver_stage(application, instructor, role)
+    if step == "hod":
+        _invalidate_tokens(db, application.id, ["hod"])
+        return _approve_at_hod(db, application)
+    return _approve_at_instructor(db, application)
+
+
+def reject_application_as_user(
+    db: Session, application_id: int, current_user: User, note: Optional[str]
+) -> ActionResponse:
+    instructor, role = ensure_approver(db, current_user)
+    application = db.get(Application, application_id)
+    if application is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+    step = _check_approver_stage(application, instructor, role)
+    rejected_by_id = (
+        application.recipient_id if step == "hod" else application.teacher_id
+    )
+    return _reject_application(db, application, note, rejected_by_id=rejected_by_id)
+
+
+def resend_application_email(
+    db: Session, application_id: int, current_user: User
+) -> ActionResponse:
+    """Send a new single-use link to the approver for the current pending step."""
+    instructor, role = ensure_approver(db, current_user)
+    application = db.get(Application, application_id)
+    if application is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+    step = _check_approver_stage(application, instructor, role)
+
+    student = db.get(User, application.student_id)
+    if student is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The student for this application was not found.",
+        )
+
+    try:
+        # Old links stop working after a resend. Only the new link is valid.
+        _invalidate_tokens(db, application.id, [step])
+        token = _new_token(db, application.id, step)
+        application.updated_at = utc_now()
+        db.flush()
+        _send_approval_request(
+            db,
+            application,
+            instructor,
+            student,
+            token.token,
+            step,
+            approved_by_hod=(
+                step == "teacher"
+                and (application.route or ROUTE_HOD_THEN_INSTRUCTOR)
+                == ROUTE_HOD_THEN_INSTRUCTOR
+            ),
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        logger.exception("Could not resend the Student Invoice email")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not send the email. Check the SMTP settings and try again.",
+        )
+    return ActionResponse(
+        message=f"Email resent to {instructor.email}.",
+        status=application.status,
+    )
+
+
+def resolve_download_token(
+    db: Session, token_value: str
+) -> Tuple[Optional[Application], Optional[str], str]:
+    """Resolve a single-use file download token. Return (application, path, message)."""
+    record = (
+        db.query(ApplicationToken)
+        .filter(
+            ApplicationToken.token == token_value,
+            ApplicationToken.step == "download",
+        )
+        .first()
+    )
+    if record is None:
+        return None, None, "This download link is not valid."
+    if record.used:
+        return None, None, "This download link has already been used."
+    if _as_utc(record.expires_at) < datetime.now(timezone.utc):
+        record.used = True
+        db.commit()
+        return None, None, "This download link has expired."
+    application = db.get(Application, record.application_id)
+    if application is None:
+        return None, None, "This download link is not valid."
+    path = resolve_file_path(application)
+    if not path.exists():
+        return None, None, "The uploaded file was not found."
+    record.used = True
+    db.commit()
+    return application, str(path), ""

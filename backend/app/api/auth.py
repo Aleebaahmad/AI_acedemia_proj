@@ -13,7 +13,9 @@ from app.core.security import (
     verify_password,
 )
 from app.database.session import get_db
+from app.models.invoices import Instructor
 from app.models.research import User
+from app.schemas.approvals import FacultyEmailUpdate, FacultyOut
 from app.schemas.research import (
     AuthConfigOut,
     AuthResponse,
@@ -113,3 +115,59 @@ def update_user_role(
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+def _faculty_out(row: Instructor) -> FacultyOut:
+    return FacultyOut(
+        id=row.id,
+        name=row.name,
+        designation=row.designation,
+        role=row.role,
+        instructor_type=row.instructor_type,
+        area_of_interest=row.area_of_interest,
+        email=row.email,
+    )
+
+
+@router.get("/faculty", response_model=list[FacultyOut])
+def list_faculty(
+    _: User = Depends(require_roles("administrator")),
+    db: Session = Depends(get_db),
+) -> list[FacultyOut]:
+    """List the faculty directory for administrator email management."""
+    rows = db.query(Instructor).order_by(Instructor.name.asc()).all()
+    return [_faculty_out(row) for row in rows]
+
+
+@router.patch("/faculty/{faculty_id}/email", response_model=FacultyOut)
+def update_faculty_email(
+    faculty_id: int,
+    payload: FacultyEmailUpdate,
+    _: User = Depends(require_roles("administrator")),
+    db: Session = Depends(get_db),
+) -> FacultyOut:
+    """Add or change a faculty email address. An empty value clears it."""
+    row = db.get(Instructor, faculty_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Faculty member not found.")
+    email = payload.email.strip().lower()
+    if email and ("@" not in email or "." not in email.split("@")[-1]):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Enter a valid email address.",
+        )
+    if email:
+        clash = (
+            db.query(Instructor)
+            .filter(Instructor.email == email, Instructor.id != faculty_id)
+            .first()
+        )
+        if clash is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This email is already used by another faculty member.",
+            )
+    row.email = email or None
+    db.commit()
+    db.refresh(row)
+    return _faculty_out(row)

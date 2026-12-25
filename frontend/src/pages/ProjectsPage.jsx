@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { projectsApi } from "../services/api";
 import { DeleteConfirmationModal } from "../components/Modal";
 import { ErrorNotification, SuccessNotification } from "../components/Notifications";
@@ -14,6 +15,9 @@ const INITIAL_FORM = {
 };
 
 export default function ProjectsPage() {
+  const { user } = useAuth();
+  const role = (user?.role || "student").trim().toLowerCase();
+  const isStudent = role === "student" || role === "researcher";
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -90,13 +94,23 @@ export default function ProjectsPage() {
             Submit proposals to automatically evaluate duplication, novelty, and academic clarity.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((prev) => !prev)}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors cursor-pointer"
-        >
-          {showForm ? "Cancel" : "+ Submit New Project"}
-        </button>
+        <div className="flex flex-wrap gap-2.5">
+          {isStudent && (
+            <Link
+              to="/supervisor-requests"
+              className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
+            >
+              Research supervisor request
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowForm((prev) => !prev)}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors cursor-pointer"
+          >
+            {showForm ? "Cancel" : "+ Submit New Project"}
+          </button>
+        </div>
       </div>
 
       {error && <ErrorNotification message={error} onClose={() => setError("")} />}
