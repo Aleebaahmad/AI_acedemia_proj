@@ -156,3 +156,22 @@ export const authAdminApi = {
       body: JSON.stringify({ role }),
     }),
 };
+
+export const invoicesApi = {
+  list: () => apiRequest("/api/v1/invoices"),
+  submit: (file, teacherName, note) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (teacherName) formData.append("teacher_name", teacherName);
+    if (note) formData.append("note", note);
+    return apiRequest("/api/v1/invoices/submit", { method: "POST", body: formData });
+  },
+  actionInfo: (token) => apiRequest(`/api/v1/invoices/action/${token}`),
+  approve: (token) =>
+    apiRequest(`/api/v1/invoices/action/${token}/approve`, { method: "POST" }),
+  reject: (token, note) =>
+    apiRequest(`/api/v1/invoices/action/${token}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+};

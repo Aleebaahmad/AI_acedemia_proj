@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 
 const BASE_NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/invoices", label: "Student Invoice" },
   { to: "/projects", label: "Research Projects" },
   { to: "/analyze", label: "Idea Analyzer" },
   { to: "/papers", label: "Paper Analysis" },

@@ -7,6 +7,8 @@ import { AuthCallbackPage, ForgotPasswordPage, LoginPage, RegisterPage } from ".
 import DashboardPage from "./pages/DashboardPage";
 import FeedbackPage from "./pages/FeedbackPage";
 import HomePage from "./pages/HomePage";
+import InvoiceActionPage from "./pages/InvoiceActionPage";
+import InvoicesPage from "./pages/InvoicesPage";
 import PapersPage from "./pages/PapersPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ProjectsPage from "./pages/ProjectsPage";
@@ -24,6 +26,7 @@ function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
+          <Route path="/invoice-action/:token" element={<InvoiceActionPage />} />
 
           <Route
             element={
@@ -33,6 +36,7 @@ function App() {
             }
           >
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/analyze" element={<AnalyzePage />} />
