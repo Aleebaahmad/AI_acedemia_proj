@@ -1,12 +1,24 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { isFacultyUser } from "../components/ProtectedRoute";
+import {
+  IconArrowRight,
+  IconCheckCircle,
+  IconCopyCheck,
+  IconMessage,
+  IconShield,
+  IconSparkle,
+  IconUsers,
+  LogoMark,
+} from "../components/Icons";
 import { healthApi } from "../services/api";
 
 export default function HomePage() {
-  const { user, supabaseConfig } = useAuth();
+  const { user } = useAuth();
   const [health, setHealth] = useState(null);
-  const [healthError, setHealthError] = useState("");
+  const faculty = user && isFacultyUser(user);
+  const dashPath = faculty ? "/faculty/dashboard" : "/dashboard";
 
   useEffect(() => {
     let active = true;
@@ -15,136 +27,219 @@ export default function HomePage() {
       .then((data) => {
         if (active) setHealth(data);
       })
-      .catch((err) => {
-        if (active) setHealthError(err.message);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-950 text-white flex flex-col justify-between px-4 py-10">
-      <header className="mx-auto w-full max-w-5xl flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-2xl font-bold text-blue-400">AcademiaIQ</span>
-          <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-xs text-slate-300">
-            Research Intelligence Platform
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          {user ? (
-            <Link
-              to="/dashboard"
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
-            >
-              Open Dashboard
-            </Link>
-          ) : (
-            <>
-              <Link
-                to="/login"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
-              >
-                Sign In
+    <div className="min-h-screen bg-[#F7F9FC] text-[#243247] flex flex-col">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-20 border-b border-[#E4EAF1] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 h-16">
+          <Link to="/" className="flex items-center gap-2.5">
+            <LogoMark className="h-8 w-8" />
+            <div>
+              <span className="text-lg font-bold tracking-tight text-[#193452]">AcademiaIQ</span>
+              <span className="hidden sm:inline-block ml-2 rounded-full bg-[#E8F5F3] px-2 py-0.5 text-[11px] font-semibold text-[#19635B]">
+                Research Intelligence
+              </span>
+            </div>
+          </Link>
+
+          <nav className="flex items-center gap-2.5">
+            {user ? (
+              <Link to={dashPath} className="iq-btn-primary">
+                Open {faculty ? "Faculty" : "Student"} Portal
+                <IconArrowRight className="h-4 w-4" />
               </Link>
-              <Link
-                to="/register"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
-              >
-                Create Account
-              </Link>
-            </>
-          )}
+            ) : (
+              <>
+                <Link to="/login?portal=faculty" className="iq-btn-secondary hidden sm:inline-flex">
+                  Faculty Portal
+                </Link>
+                <Link to="/login?portal=student" className="iq-btn-primary">
+                  Student Portal
+                </Link>
+              </>
+            )}
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl py-12 space-y-10">
-        <div className="max-w-3xl">
-          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-blue-400">
-            AcademiaIQ
-          </h1>
-          <p className="mt-4 text-lg text-slate-300">
-            AI-Powered FYP Novelty and Duplication Detection Platform
-          </p>
-          <p className="mt-3 text-sm sm:text-base text-slate-400 leading-relaxed">
-            Evaluate research proposals, detect TF-IDF &amp; lexical overlap against your project
-            corpus, parse academic PDFs, assess methodological readiness, and generate structured
-            research evaluation reports.
-          </p>
+      {/* Hero Section */}
+      <main className="flex-1">
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 pt-14 pb-12 lg:pt-20 lg:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#D4E2F3] bg-[#EEF4FB] px-3 py-1 text-xs font-semibold text-[#193452]">
+                <span className="h-2 w-2 rounded-full bg-[#268B80]" />
+                Unified Academic FYP &amp; Research Platform
+              </div>
+              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#193452] leading-[1.12]">
+                Intelligent Research &amp; FYP Evaluation for Modern Universities
+              </h1>
+              <p className="text-base sm:text-lg text-[#5B6B82] leading-relaxed max-w-2xl">
+                Empower students to discover original Final Year Project ideas and help faculty
+                evaluate proposals, monitor departmental duplication, and gather anonymous Student
+                Voice insights — all through one transparent platform.
+              </p>
 
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link
-              to={user ? "/projects" : "/register"}
-              className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
-            >
-              {user ? "Manage Research Projects" : "Get Started as Researcher"}
-            </Link>
-            <Link
-              to={user ? "/analyze" : "/login"}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
-            >
-              {user ? "Quick Idea Analyzer" : "Sign In to Workspace"}
-            </Link>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">Novelty &amp; Duplication</h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Compare abstracts and problem statements with TF-IDF n-gram cosine similarity and
-              shared term diagnostics.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">Paper Section Analysis</h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Upload PDF, TXT, or Markdown drafts to extract keywords, detect academic sections, and
-              measure clarity.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">Automated Reports</h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Compile project metrics, paper findings, and feedback into downloadable Markdown
-              evaluation reports.
-            </p>
-          </div>
-        </div>
-
-        {/* Live System Connectivity Card */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-5">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Live Platform Integration Status
-          </h3>
-          {healthError ? (
-            <p className="mt-2 text-sm text-rose-400">Backend offline: {healthError}</p>
-          ) : health ? (
-            <div className="mt-3 flex flex-wrap gap-3 text-xs">
-              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-emerald-300">
-                FastAPI: {health.status}
-              </span>
-              <span className="rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-300">
-                Database: {health.database_backend}
-              </span>
-              <span className="rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-300">
-                Supabase Auth:{" "}
-                {supabaseConfig.enabled ? "Configured" : "Not configured (Local JWT active)"}
-              </span>
-              <span className="rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-300">
-                Reference Corpus: {health.corpus_records} record(s)
-              </span>
+              {/* Entry Points */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 max-w-xl">
+                <Link
+                  to={user ? "/dashboard" : "/login?portal=student"}
+                  className="iq-card-hover p-4 flex items-start gap-3.5 border-[#D4E2F3]"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF4FB] text-[#376DB2]">
+                    <IconSparkle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-[#193452]">Student Portal</div>
+                    <div className="mt-0.5 text-xs text-[#738196]">Discover. Develop. Improve.</div>
+                  </div>
+                </Link>
+                <Link
+                  to={user && faculty ? "/faculty/dashboard" : "/login?portal=faculty"}
+                  className="iq-card-hover p-4 flex items-start gap-3.5 border-[#C4E7E2]"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F5F3] text-[#268B80]">
+                    <IconUsers className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-[#193452]">Faculty Portal</div>
+                    <div className="mt-0.5 text-xs text-[#738196]">Evaluate. Monitor. Improve.</div>
+                  </div>
+                </Link>
+              </div>
             </div>
-          ) : (
-            <p className="mt-2 text-sm text-slate-400">Checking backend connectivity...</p>
-          )}
-        </div>
+
+            {/* Clean Academic Preview Card */}
+            <div className="lg:col-span-5">
+              <div className="iq-card p-6 space-y-5 shadow-md">
+                <div className="flex items-center justify-between border-b border-[#E4EAF1] pb-4">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#738196]">
+                      Core Intelligence Engines
+                    </div>
+                    <div className="mt-0.5 text-base font-bold text-[#193452]">
+                      Live Shared Backend
+                    </div>
+                  </div>
+                  <span className="iq-badge border border-[#C6EBD9] bg-[#ECFDF5] text-[#166534]">
+                    {health ? "API Online" : "Connecting"}
+                  </span>
+                </div>
+
+                <div className="space-y-3.5">
+                  <div className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-4 flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEF4FB] text-[#376DB2]">
+                      <IconSparkle className="h-4.5 w-4.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-[#193452]">FYP Novelty Detection</h3>
+                        <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-bold text-[#166534]">
+                          ACTIVE
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#738196] leading-relaxed">
+                        Structured proposal benchmarking with explainable methodology, objective,
+                        feasibility, and differentiation evidence.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-4 flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E8F5F3] text-[#268B80]">
+                      <IconCopyCheck className="h-4.5 w-4.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-semibold text-[#193452]">
+                          Research Duplication Detection
+                        </h3>
+                        <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-bold text-[#166534]">
+                          ACTIVE
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#738196] leading-relaxed">
+                        Idea and PDF/DOCX/TXT document comparison using TF-IDF similarity, lexical
+                        overlap, section detection, and external scholarly metadata.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#E4EAF1] text-center">
+                  <div className="rounded-lg bg-[#F7F9FC] py-2.5 px-2">
+                    <div className="text-xs font-bold text-[#193452]">RBAC</div>
+                    <div className="text-[10px] text-[#738196]">Role-Enforced</div>
+                  </div>
+                  <div className="rounded-lg bg-[#F7F9FC] py-2.5 px-2">
+                    <div className="text-xs font-bold text-[#193452]">Human-Loop</div>
+                    <div className="text-[10px] text-[#738196]">Faculty Decisions</div>
+                  </div>
+                  <div className="rounded-lg bg-[#F7F9FC] py-2.5 px-2">
+                    <div className="text-xs font-bold text-[#193452]">
+                      {health?.database_backend ? health.database_backend.toUpperCase() : "SQL"}
+                    </div>
+                    <div className="text-[10px] text-[#738196]">Persisted DB</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Secondary Capabilities Grid */}
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-16">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="iq-card p-5 space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FB] text-[#376DB2]">
+                <IconCheckCircle className="h-5 w-5" />
+              </div>
+              <h2 className="text-sm font-bold text-[#193452]">Proposal Lifecycle &amp; Reviews</h2>
+              <p className="text-xs leading-relaxed text-[#738196]">
+                Full tracking from proposal submission and novelty check to faculty review, revision
+                requests, supervision notes, approvals, and final repository archiving.
+              </p>
+            </div>
+            <div className="iq-card p-5 space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5F3] text-[#268B80]">
+                <IconMessage className="h-5 w-5" />
+              </div>
+              <h2 className="text-sm font-bold text-[#193452]">Anonymous Student Voice</h2>
+              <p className="text-xs leading-relaxed text-[#738196]">
+                Supports English and Roman Urdu feedback with aspect-based sentiment analysis and
+                privacy-threshold aggregation for department coordinators.
+              </p>
+            </div>
+            <div className="iq-card p-5 space-y-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5FA] text-[#193452]">
+                <IconShield className="h-5 w-5" />
+              </div>
+              <h2 className="text-sm font-bold text-[#193452]">Verified Faculty Governance</h2>
+              <p className="text-xs leading-relaxed text-[#738196]">
+                Separate student registration and administrator-approved faculty access requests.
+                Includes departmental invoice approvals and co-supervisor workflows.
+              </p>
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="mx-auto w-full max-w-5xl border-t border-slate-800/80 pt-5 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
-        <span>AcademiaIQ — Academic Research Intelligence Platform</span>
-        <span>FastAPI + React 19 + Tailwind CSS 4</span>
+      {/* Footer */}
+      <footer className="border-t border-[#E4EAF1] bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-5 text-xs text-[#738196]">
+          <span>AcademiaIQ — Academic Research Intelligence Platform</span>
+          <span>
+            {health
+              ? `Database: ${health.database_backend} · Corpus records: ${health.corpus_records ?? 0}`
+              : "Connecting to FastAPI backend..."}
+          </span>
+        </div>
       </footer>
     </div>
   );

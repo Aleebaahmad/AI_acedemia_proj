@@ -1,183 +1,119 @@
-# AcademiaIQ
+# AcademiaIQ — Academic Research Intelligence Platform
 
-AcademiaIQ is an integrated React + FastAPI academic AI platform for FYP proposal novelty and duplication detection, repository-wide batch overlap analysis, research paper review, and anonymised student voice analytics.
+AcademiaIQ is a unified **React + FastAPI** academic research platform designed with two distinct, light-theme workspaces powered by a single shared intelligence backend:
 
-## Problem and objectives
+- **Student Portal** — *Discover. Develop. Improve.*
+- **Faculty Portal** — *Evaluate. Monitor. Improve.*
 
-Universities need review tools that compare proposals with existing work, explain overlap, support proposal revision, cluster repository-wide records, and detect sustained student concerns. AcademiaIQ provides:
+Both portals operate on persisted database records, strict backend role-based access control (RBAC), explainable TF-IDF/lexical AI engines, and human-in-the-loop academic review governance.
 
-- Student proposal submission and reanalysis
-- Explainable duplication and novelty evidence
-- Repository clustering and overlap hotspots
-- PDF, TXT, and Markdown paper analysis
-- English and Roman Urdu feedback classification
-- Aspect and coordinator trend alerts
-- Role-based backend access and account management
-- Persistent reports and external research metadata ingestion
+## Key Capabilities
 
-## Technology
+### Student Portal
+1. **Overview** — Real student KPIs (submitted FYPs, pending reviews, approved projects, revisions, deadlines, reports, recent activities) with quick-action cards for the two core AI modules.
+2. **My FYPs** — Full proposal CRUD, revision history snapshots, journey stepper (Submission → AI Analysis → Faculty Review → Approval → Development → Completion), faculty feedback, and report generation.
+3. **FYP Novelty Checker** — Structured submission (title, abstract, problem statement, objectives, proposed solution, domain, methodology, keywords, department, academic year) returning novelty assessment, closest matches, common concepts, overlapping objectives, distinctive aspects, recommendations, and evidence limitations.
+4. **Research Duplication Detector** — Two clearly separated modes:
+   - **Option A — Assess a Research Idea:** compares against accessible corpus records plus live Semantic Scholar / DBLP scholarly search & import.
+   - **Option B — Analyze a Research Document:** drag-and-drop upload for `.pdf`, `.docx`, `.txt`, and `.md` (up to 10 MB) with text extraction, section detection, preview excerpt, keyword extraction, overlap evidence, and honest AI-writing assessment availability notice.
+5. **Previous FYP Repository** — Searchable repository filtered by title, domain, technology, academic year, and department (respecting access scope).
+6. **Research Gap Explorer** — Highlights underexplored domains and documented limitations, explicitly labelled as *potential research directions*.
+7. **AI Research Assistant** — Topic refinement, structured title suggestions, problem statement prompts, keyword recommendations, domain angles, and live Semantic Scholar / DBLP discovery (never fabricating citations).
+8. **My Reports** — Persisted Markdown evaluation reports with inline preview and `.md` download.
+9. **Student Voice** — Anonymous English and Roman Urdu feedback submissions. Private to the student; never exposed to supervisors or peers.
+10. **Supervisor Requests & Student Invoices** — Integrated departmental workflows (supervisor / co-supervisor selection, HOD routing, invoice upload, email approval tokens, document downloads).
+11. **Notifications, My Portfolio & Settings** — Real in-app notification bell, academic portfolio summary, and profile management.
 
-- Frontend: React 19, React Router, Vite, Tailwind CSS
-- Backend: FastAPI, Pydantic, SQLAlchemy, Uvicorn
-- Database: SQLite locally; PostgreSQL/Supabase via `DATABASE_URL`
-- Auth: local PBKDF2 passwords and HS256 JWT; optional Supabase auth verification
-- Lexical AI: TF-IDF 1-2 grams, cosine similarity, lexical Jaccard overlap
-- Optional semantic AI: sentence-transformers, FAISS, BERTopic/HDBSCAN/UMAP integrations
-- External metadata: Semantic Scholar and DBLP
-- Deployment: Docker, Docker Compose, GitHub Actions
+### Faculty Portal
+1. **Overview** — Real KPIs for assigned students (supervisors) or departmental scope (Coordinator/HOD/Admin), pending proposals, approvals count, trends, and alerts.
+2. **Proposal Reviews** — Human-in-the-loop review workspace comparing student proposals alongside AI assessments. Decisions (`approved`, `revision_requested`, `rejected`, `commented`) are stored **separately** from AI snapshots.
+3. **My Students & Project Progress** — Student roster restricted strictly to authorized supervision scope.
+4. **Supervision Workspace** — Meeting notes, milestones, action items, revision tracking, and deadlines with automatic student notifications.
+5. **Department Duplication Monitor** — TF-IDF + KMeans repository clustering, domain distribution, academic-year comparisons, repeated themes, and overlap hotspots (`coordinator`, `hod`, `administrator`).
+6. **Research Analytics** — Live domain distribution, approval breakdown, year-wise activity, emerging/repeated topics, and underexplored areas.
+7. **Student Voice Intelligence** — Aggregated sentiment, aspect-based breakdown, category distribution, and negative-trend alerts with a configurable **minimum aggregation threshold** (`FEEDBACK_MIN_AGGREGATION=3`) so individual comments stay hidden below threshold and account identifiers are never exposed.
+8. **Invoice & Request Approvals** — Preserved approval panel for HODs and instructors to approve, reject with notes, or resend emails for Student Invoices, FYP Supervisor Requests, and Research Supervisor Requests.
+9. **Decision History** — Audit log keeping human faculty decisions separate from original AI scores.
+10. **Faculty Directory** — Searchable faculty directory showing designations, supervisor/co-supervisor eligibility, and areas of interest (email addresses visible to administrators only).
+11. **Users, Roles & Faculty Verification (Admin)** — Approve/reject pending faculty access requests, manage user roles (`student`, `supervisor`, `co_supervisor`, `instructor`, `hod`, `coordinator`, `administrator`) with optional `secondary_roles`, and edit faculty directory email addresses.
 
-## Architecture
+## Technology Stack
 
-```text
-React/Vite
-  -> FastAPI REST API
-     -> SQLAlchemy models and SQLite/PostgreSQL
-     -> shared corpus builder
-     -> TF-IDF / optional semantic embedding services
-     -> novelty, duplication, feedback, and batch engines
-```
+- **Frontend:** React 19, React Router 7, Vite 6, Tailwind CSS v4 (custom academic light-theme tokens: `#F7F9FC`, `#FFFFFF`, `#193452`, `#376DB2`, `#268B80`, `#243247`, `#738196`, `#E4EAF1`)
+- **Backend:** FastAPI, Pydantic v2, SQLAlchemy 2, Uvicorn
+- **Database:** SQLite locally (`backend/academia_iq.db`) with idempotent additive migrations; PostgreSQL/Supabase ready via `DATABASE_URL`
+- **Auth & Security:** PBKDF2-HMAC-SHA256 passwords, HS256 JWT, optional Supabase Auth, security headers, strict backend RBAC
+- **AI / NLP Engines:** TF-IDF (1–2 gram) cosine similarity, Jaccard lexical overlap, explainable novelty/readiness scoring, PDF/DOCX/TXT/MD extraction (using `python-docx` when installed, with stdlib `zipfile`/`xml.etree.ElementTree` fallback), KMeans repository clustering, lexical aspect sentiment (English + Roman Urdu), Semantic Scholar & DBLP HTTP metadata search
 
-Both analysis modules use persisted repository data and shared corpus preprocessing. Large semantic models are loaded lazily and cached once. TF-IDF and transparent text heuristics remain the verified fallback path.
+## Authentication & Security Rules
 
-## Roles
+1. Public registration (`POST /api/v1/auth/register`) **always creates a `student` account** and ignores any role elevation attempt.
+2. Public faculty signup is replaced by **Faculty Access Request** (`POST /api/v1/auth/faculty-request`). Accounts remain pending and cannot log in until approved by an administrator.
+3. Supervisors and co-supervisors can only access proposals, students, and supervision notes explicitly assigned to them.
+4. Cross-student private projects are isolated (`404` for unauthorized viewers); only approved public repository items (`is_public_repository=true`) are shared in corpus comparisons and repository search.
+5. Student Voice coordinator analytics enforce `FEEDBACK_MIN_AGGREGATION` and strip all user/account identifiers.
+6. Faculty directory email addresses are hidden from non-administrator accounts.
 
-Public registration always creates a `student`. Administrators can assign:
-
-- `student`
-- `supervisor`
-- `coordinator`
-- `administrator`
-
-Role checks are enforced by FastAPI dependencies, not only hidden in React. Coordinator and administrator users can run batch analysis and view anonymised faculty feedback analytics.
-
-## Local setup
+## Local Setup
 
 ### Backend
-
 ```powershell
-cd C:\AI_Acedemia_proj\backend
-py -3.13 -m venv .venv
+cd backend
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 copy .env.example .env
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Backend health: `http://127.0.0.1:8000/health`
-
-API documentation: `http://127.0.0.1:8000/docs`
+Optional seed scripts for local testing (safe to run multiple times):
+```powershell
+python -m app.seed_users
+python -m app.seed_instructors
+```
 
 ### Frontend
-
 ```powershell
-cd C:\AI_Acedemia_proj\frontend
+cd frontend
 npm install
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open `http://127.0.0.1:5173`.
-
-## Database configuration
-
-By default, SQLite is stored in `backend/academia_iq.db`. Configure PostgreSQL or Supabase by setting:
-
-```text
-DATABASE_URL=postgresql://user:password@host:5432/database
-SUPABASE_URL=https://project.supabase.co
-SUPABASE_ANON_KEY=...
-SUPABASE_JWT_SECRET=...
-```
-
-Never commit `.env` or database credentials. The SQLAlchemy/PostgreSQL configuration is implementation-ready; a live Supabase project, credentials, and RLS verification remain external configuration.
-
-## Environment variables
-
-See `backend/.env.example`. Important values include `APP_SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `SEMANTIC_MODEL`, `REDIS_URL`, `SEMANTIC_SCHOLAR_API_KEY`, novelty thresholds, and negative-trend thresholds.
-
-Production requires a strong secret because the bundled local secret is rejected when `APP_ENV=production`.
-
-## Module 1
-
-- Proposals are submitted and stored through `/api/v1/projects`.
-- Analysis combines normalized title/abstract/problem/methodology text with TF-IDF corpus retrieval.
-- Similarity returns ranked real matches, cosine/Jaccard evidence, and shared terms.
-- Novelty uses configurable thresholds:
-  - `N < 0.15`: Duplicate
-  - `0.15 <= N <= 0.35`: Overlapping
-  - `N > 0.35`: Novel
-- Students can edit and re-run analysis.
-- `/api/v1/analysis/batch` clusters all persisted proposals with TF-IDF + KMeans fallback and identifies overlap hotspots.
-- Optional sentence-transformer, FAISS, and BERTopic/HDBSCAN/UMAP packages are integrated only as optional infrastructure and are not claimed as benchmark-verified.
-
-## Module 2
-
-Feedback supports general, supervisor, topic, workload, facilities, novelty, duplication, paper, and UI categories. The backend stores feedback, transparently applies sentiment/aspect text analysis, masks faculty identity in coordinator responses, and produces configurable negative-trend alerts. Roman Urdu terms are detected as lexical evidence; they are not claimed as validated multilingual model accuracy without a labelled corpus.
-
-Coordinator APIs:
-
-- `GET /api/v1/feedback/coordinator/analytics`
-- `POST /api/v1/analysis/batch`
-
-## External research
-
-Semantic Scholar and DBLP metadata search are available through paper routes:
-
-- `POST /api/v1/papers/external/search`
-- `POST /api/v1/papers/external/import`
-
-Imports are deduplicated by source and external ID and are added to the persisted comparison corpus. Respect provider rate limits. Missing abstract data remains clearly identified.
+Open `http://127.0.0.1:5173` (frontend) and `http://127.0.0.1:8000/docs` (Swagger UI).
 
 ## Testing
 
+### Backend Test Suite
 ```powershell
-cd C:\AI_Acedemia_proj\backend
-.\.venv\Scripts\python.exe -m pytest -q
+cd backend
+.\.venv\Scripts\python.exe -m compileall -q app tests
+.\.venv\Scripts\python.exe -m pytest -v
+```
 
-cd C:\AI_Acedemia_proj\frontend
+### Frontend Production Build
+```powershell
+cd frontend
 npm run build
 ```
 
-The backend suite covers health, auth, RBAC, project/paper/report workflows, feedback, owner isolation, external import deduplication, and novelty threshold output.
+## Key API Routes
 
-## Docker
+- **Auth & Verification:** `/api/v1/auth/config`, `/register`, `/login`, `/me`, `/profile`, `/faculty-request`, `/faculty-requests`, `/users`, `/users/{id}/role`, `/faculty`, `/faculty/{id}/email`
+- **Projects & Journey:** `/api/v1/projects`, `/{id}`, `/{id}/analyze`, `/{id}/revisions`, `/{id}/reviews`
+- **AI Analysis:** `/api/v1/analysis/quick`, `/api/v1/analysis/batch`
+- **Documents & External:** `/api/v1/papers`, `/upload`, `/external/search`, `/external/import`
+- **Platform & Discovery:** `/api/v1/dashboard/summary`, `/repository`, `/repository/corpus-status`, `/research-gaps`, `/assistant/suggest`, `/portfolio`, `/notifications`, `/reports`, `/feedback`, `/feedback/analytics`, `/feedback/coordinator/analytics`
+- **Faculty Portal:** `/api/v1/faculty/dashboard`, `/proposals`, `/proposals/{id}/review`, `/students`, `/supervision/{project_id}/notes`, `/decision-history`, `/analytics`, `/directory`
+- **Invoices & Approvals:** `/api/v1/invoices/*`, `/api/v1/approvals/*`, `/api/v1/supervisor-requests/*`
 
-```powershell
-docker compose up --build
-```
+## Environment Variables & Limitations
 
-Services:
+See `backend/.env.example`. Key settings: `APP_ENV`, `APP_SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `BOOTSTRAP_ADMIN_EMAIL`, `SUPABASE_*`, `SEMANTIC_SCHOLAR_API_KEY`, `FEEDBACK_MIN_AGGREGATION`, `ALERT_WINDOW_DAYS`, `NEGATIVE_TREND_MIN_COUNT`, `NEGATIVE_TREND_RATIO`, and `SMTP_*`.
 
-- Frontend: `http://localhost:5173`
-- Backend: `http://localhost:8000`
-- Redis: `localhost:6379`
-
-Set a real `APP_SECRET_KEY` and database URL before production use.
-
-## Evaluation status
-
-Reproducible labelled-data evaluation scripts and measured department performance cannot be claimed without labelled academic datasets. `dataset/` is a real ingestion location, not evidence of a benchmark dataset. Synthetic or no-corpus runs must not be reported as real model performance.
-
-## Known limitations
-
-- Live Supabase/Redis/PostgreSQL credentials are external dependencies.
-- Sentence-transformer, FAISS, BERTopic, HDBSCAN, and XLM-R/BART/T5 model behaviour is not considered verified until models, data, and benchmark runs are available.
-- Alert rules and category ratios are configurable in the backend.
-- Scanned PDF text and OCR are not guaranteed.
-- External provider metadata availability depends on network/API access.
-
-## Repository structure
-
-```text
-backend/app/api          FastAPI routes
-backend/app/core         configuration and security
-backend/app/database     SQLAlchemy engine/session
-backend/app/models       persistence models
-backend/app/schemas      Pydantic contracts
-backend/app/services     similarity, novelty, sentiment, reports, batch/semantic services
-backend/tests            API integration tests
-frontend/src/components  shared layout and UI
-frontend/src/pages       role and feature screens
-frontend/src/services    backend API client
-dataset/                 real JSON/CSV reference corpus location
-```
+**Known External Dependencies & Honest Limitations:**
+- Similarity scores measure lexical/TF-IDF overlap only — never proof of plagiarism.
+- A validated AI-writing/authorship detection model is **not configured**; the UI discloses this honestly rather than fabricating a score.
+- Semantic Scholar and DBLP live queries require outbound network access (and optional API key for higher rate limits).
+- SMTP outbound email requires configured `SMTP_*` credentials; otherwise the Student Invoice module logs approval links in DEV mode to the backend console.
+- Supabase Auth & PostgreSQL/RLS require external Supabase project credentials.
+- Roman Urdu sentiment detection uses transparent lexical rules rather than a fine-tuned benchmarked transformer model.
+- Ranked live lexical retrieval returns up to 10 matches when the corpus permits.

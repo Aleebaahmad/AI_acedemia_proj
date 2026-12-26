@@ -85,6 +85,32 @@ export async function apiRequest(path, options = {}) {
   return data;
 }
 
+export async function downloadWithAuth(path) {
+  const token = getStoredToken();
+  const headers = new Headers();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers });
+  } catch {
+    throw new Error(
+      "Unable to reach the AcademiaIQ backend server. Verify FastAPI is running on port 8000."
+    );
+  }
+  if (!response.ok) {
+    let message = `Download failed (${response.status})`;
+    try {
+      const data = await response.json();
+      message = formatErrorDetail(data, message);
+    } catch {
+      // Keep the default message when the error body is not JSON.
+    }
+    throw new Error(message);
+  }
+  return response.blob();
+}
+
 export const healthApi = {
   check: () => apiRequest("/health"),
 };
@@ -96,6 +122,10 @@ export const authApi = {
   login: (payload) =>
     apiRequest("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => apiRequest("/api/v1/auth/me"),
+  updateProfile: (payload) =>
+    apiRequest("/api/v1/auth/profile", { method: "PATCH", body: JSON.stringify(payload) }),
+  facultyRequest: (payload) =>
+    apiRequest("/api/v1/auth/faculty-request", { method: "POST", body: JSON.stringify(payload) }),
 };
 
 export const dashboardApi = {
@@ -111,6 +141,9 @@ export const projectsApi = {
     apiRequest(`/api/v1/projects/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   analyze: (id) => apiRequest(`/api/v1/projects/${id}/analyze`, { method: "POST" }),
   remove: (id) => apiRequest(`/api/v1/projects/${id}`, { method: "DELETE" }),
+  revisions: (id) => apiRequest(`/api/v1/projects/${id}/revisions`),
+  reviews: (id) => apiRequest(`/api/v1/projects/${id}/reviews`),
+  supervisionNotes: (id) => apiRequest(`/api/v1/faculty/supervision/${id}/notes`),
 };
 
 export const analysisApi = {
@@ -129,7 +162,63 @@ export const papersApi = {
     }
     return apiRequest("/api/v1/papers/upload", { method: "POST", body: formData });
   },
+  externalSearch: (payload) =>
+    apiRequest("/api/v1/papers/external/search", { method: "POST", body: JSON.stringify(payload) }),
+  externalImport: (payload) =>
+    apiRequest("/api/v1/papers/external/import", { method: "POST", body: JSON.stringify(payload) }),
   remove: (id) => apiRequest(`/api/v1/papers/${id}`, { method: "DELETE" }),
+};
+
+export const repositoryApi = {
+  search: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, v);
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest(`/api/v1/repository${suffix}`);
+  },
+};
+
+export const gapsApi = {
+  explore: (domain = "") =>
+    apiRequest(`/api/v1/research-gaps${domain ? `?domain=${encodeURIComponent(domain)}` : ""}`),
+};
+
+export const assistantApi = {
+  suggest: (payload) =>
+    apiRequest("/api/v1/assistant/suggest", { method: "POST", body: JSON.stringify(payload) }),
+};
+
+export const notificationsApi = {
+  list: () => apiRequest("/api/v1/notifications"),
+  markRead: (id) => apiRequest(`/api/v1/notifications/${id}/read`, { method: "PATCH" }),
+  markAllRead: () => apiRequest("/api/v1/notifications/read-all", { method: "POST" }),
+};
+
+export const portfolioApi = {
+  get: () => apiRequest("/api/v1/portfolio"),
+};
+
+export const facultyApi = {
+  dashboard: () => apiRequest("/api/v1/faculty/dashboard"),
+  proposals: (statusFilter = "") =>
+    apiRequest(`/api/v1/faculty/proposals${statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : ""}`),
+  reviewProposal: (projectId, payload) =>
+    apiRequest(`/api/v1/faculty/proposals/${projectId}/review`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  students: () => apiRequest("/api/v1/faculty/students"),
+  notes: (projectId) => apiRequest(`/api/v1/faculty/supervision/${projectId}/notes`),
+  addNote: (projectId, payload) =>
+    apiRequest(`/api/v1/faculty/supervision/${projectId}/notes`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  decisionHistory: () => apiRequest("/api/v1/faculty/decision-history"),
+  analytics: () => apiRequest("/api/v1/faculty/analytics"),
+  directory: () => apiRequest("/api/v1/faculty/directory"),
 };
 
 export const reportsApi = {
@@ -150,9 +239,82 @@ export const feedbackApi = {
 
 export const authAdminApi = {
   users: () => apiRequest("/api/v1/auth/users"),
-  updateRole: (id, role) =>
+  updateRole: (id, role, secondaryRoles) =>
     apiRequest(`/api/v1/auth/users/${id}/role`, {
       method: "PATCH",
-      body: JSON.stringify({ role }),
+      body: JSON.stringify(
+        secondaryRoles !== undefined ? { role, secondary_roles: secondaryRoles } : { role }
+      ),
+    }),
+  faculty: () => apiRequest("/api/v1/auth/faculty"),
+  updateFacultyEmail: (id, email) =>
+    apiRequest(`/api/v1/auth/faculty/${id}/email`, {
+      method: "PATCH",
+      body: JSON.stringify({ email }),
+    }),
+  facultyRequests: () => apiRequest("/api/v1/auth/faculty-requests"),
+  approveFacultyRequest: (id, payload) =>
+    apiRequest(`/api/v1/auth/faculty-requests/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  rejectFacultyRequest: (id, payload) =>
+    apiRequest(`/api/v1/auth/faculty-requests/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const invoicesApi = {
+  list: () => apiRequest("/api/v1/invoices"),
+  submit: (file, route, note) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (route) formData.append("route", route);
+    if (note) formData.append("note", note);
+    return apiRequest("/api/v1/invoices/submit", { method: "POST", body: formData });
+  },
+  pending: () => apiRequest("/api/v1/invoices/pending"),
+  approveById: (id) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/approve`, { method: "POST" }),
+  rejectById: (id, note) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  resend: (id) =>
+    apiRequest(`/api/v1/invoices/applications/${id}/resend`, { method: "POST" }),
+  downloadFile: (id) => downloadWithAuth(`/api/v1/invoices/applications/${id}/file`),
+  actionInfo: (token) => apiRequest(`/api/v1/invoices/action/${token}`),
+  approve: (token) =>
+    apiRequest(`/api/v1/invoices/action/${token}/approve`, { method: "POST" }),
+  reject: (token, note) =>
+    apiRequest(`/api/v1/invoices/action/${token}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+};
+
+export const approvalsApi = {
+  pending: () => apiRequest("/api/v1/approvals/pending"),
+  counts: () => apiRequest("/api/v1/approvals/counts"),
+  approve: (requestType, id) =>
+    apiRequest(`/api/v1/approvals/${requestType}/${id}/approve`, { method: "POST" }),
+  reject: (requestType, id, note) =>
+    apiRequest(`/api/v1/approvals/${requestType}/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  resend: (requestType, id) =>
+    apiRequest(`/api/v1/approvals/${requestType}/${id}/resend`, { method: "POST" }),
+};
+
+export const supervisorRequestsApi = {
+  list: () => apiRequest("/api/v1/supervisor-requests"),
+  options: () => apiRequest("/api/v1/supervisor-requests/options"),
+  create: (payload) =>
+    apiRequest("/api/v1/supervisor-requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };

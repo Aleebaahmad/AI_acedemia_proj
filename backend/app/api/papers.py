@@ -44,7 +44,7 @@ async def upload_and_analyze_paper(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PaperAnalysisOut:
-    """Upload a PDF, TXT, or MD research document and analyze sections, keywords, and overlap."""
+    """Upload a PDF, DOCX, TXT, or MD research document and analyze sections, keywords, and overlap."""
     if project_id is not None:
         proj = (
             db.query(Project)
@@ -59,10 +59,10 @@ async def upload_and_analyze_paper(
 
     filename = (file.filename or "document.txt").split("/")[-1].split("\\")[-1]
     lower_name = filename.lower()
-    if not lower_name.endswith((".pdf", ".txt", ".md")):
+    if not lower_name.endswith((".pdf", ".docx", ".txt", ".md")):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported file type. Supported formats: .pdf, .txt, .md",
+            detail="Unsupported file type. Supported formats: .pdf, .docx, .txt, .md",
         )
 
     content_length = file.headers.get("content-length")
@@ -129,7 +129,6 @@ def import_external_research(
     """Import one external metadata record once and add it to the local comparison corpus."""
     key = f"{payload.source}:{payload.external_id}"
     existing = db.query(ResearchRecord).filter(
-        ResearchRecord.user_id == current_user.id,
         ResearchRecord.external_id == payload.external_id,
         ResearchRecord.source == payload.source,
     ).first()

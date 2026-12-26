@@ -40,15 +40,21 @@ def analyze_novelty(
     problem_statement: str,
     methodology: Optional[str],
     duplication_result: Dict[str, Any],
+    objectives: Optional[str] = None,
+    proposed_solution: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Compute transparent novelty, methodology readiness, and research gap suggestions."""
-    combined = " ".join(part for part in [title, domain, abstract, problem_statement, methodology or ""] if part)
+    combined = " ".join(
+        part for part in [title, domain, abstract, problem_statement, objectives or "", proposed_solution or "", methodology or ""] if part
+    )
     tokens = [t.lower() for t in WORD_RE.findall(combined)]
     unique_tokens = set(tokens)
     word_count = len(tokens)
     lexical_diversity = round((len(unique_tokens) / word_count) * 100.0, 2) if word_count else 0.0
 
     has_methodology = bool(methodology and len(methodology.strip()) >= 30)
+    has_objectives = bool(objectives and len(objectives.strip()) >= 15)
+    has_solution = bool(proposed_solution and len(proposed_solution.strip()) >= 15)
     method_hits = sorted(unique_tokens & METHOD_KEYWORDS)
     eval_hits = sorted(unique_tokens & EVAL_KEYWORDS)
     objective_hits = sorted(token for token in OBJECTIVE_KEYWORDS if token in combined.lower())
@@ -60,8 +66,11 @@ def analyze_novelty(
         100.0,
         round((40.0 if has_methodology else 10.0) + min(40.0, len(method_hits) * 8.0) + min(20.0, len(eval_hits) * 10.0), 2),
     )
-    objective_score = min(100.0, round(35.0 if objective_hits else (10.0 + 15.0 * len(objective_hits)), 2))
-    feasibility_score = min(100.0, round((30.0 if has_methodology else 10.0) + 10.0 * len(feasibility_hits), 2))
+    objective_score = min(
+        100.0,
+        round((45.0 if has_objectives else 20.0) + (20.0 if objective_hits else 0.0) + (15.0 if has_solution else 0.0) + min(20.0, len(objective_hits) * 7.0), 2),
+    )
+    feasibility_score = min(100.0, round((30.0 if has_methodology else 10.0) + (10.0 if has_solution else 0.0) + 10.0 * len(feasibility_hits), 2))
 
     compared_count = int(duplication_result.get("compared_count", 0))
     dup_score = float(duplication_result.get("duplication_score", 0.0))
@@ -131,6 +140,53 @@ def analyze_novelty(
             "Strong structural framing: clearly states problem, methodology, and measurable evaluation criteria."
         )
 
+    matches = duplication_result.get("matches") or []
+    common_concepts: List[str] = []
+    overlapping_objectives: List[str] = []
+    similar_problem_statements: List[Dict[str, Any]] = []
+    for match in matches[:5]:
+        for term in match.get("shared_terms") or []:
+            if term not in common_concepts:
+                common_concepts.append(term)
+        if objectives:
+            obj_tokens = {t.lower() for t in WORD_RE.findall(objectives)}
+            shared_obj = sorted(obj_tokens & {t.lower() for t in (match.get("shared_terms") or [])})
+            if shared_obj:
+                overlapping_objectives.append(
+                    f"Matches '{match.get('title', 'existing work')}' on objective terms: {', '.join(shared_obj[:5])}."
+                )
+        if match.get("similarity_percent", 0) >= 20.0:
+            similar_problem_statements.append(
+                {
+                    "title": match.get("title", "Untitled"),
+                    "source": match.get("source", "corpus"),
+                    "similarity_percent": match.get("similarity_percent", 0.0),
+                    "shared_terms": (match.get("shared_terms") or [])[:6],
+                }
+            )
+
+    distinctive_aspects: List[str] = []
+    if common_concepts:
+        common_set = set(common_concepts)
+        distinct_methods = [m for m in method_hits if m not in common_set]
+        if distinct_methods:
+            distinctive_aspects.append(f"Distinct methodological terms not seen in top matches: {', '.join(distinct_methods[:6])}.")
+    elif method_hits:
+        distinctive_aspects.append(f"Declared methods include: {', '.join(method_hits[:6])}.")
+    if eval_hits:
+        distinctive_aspects.append(f"Defines measurable evaluation criteria: {', '.join(eval_hits[:6])}.")
+    if has_solution and not overlapping_objectives:
+        distinctive_aspects.append("Includes a distinct proposed solution section to differentiate implementation scope.")
+    if not distinctive_aspects:
+        distinctive_aspects.append("Add specific dataset details, target context, or novel architecture elements to clarify differentiation.")
+
+    evidence_limitations: List[str] = [
+        "Automated assessment uses TF-IDF and lexical overlap (not a plagiarism verdict or human peer review).",
+        "Semantic paraphrases across unindexed external publications may not be captured without Semantic Scholar / DBLP imports.",
+    ]
+    if compared_count == 0:
+        evidence_limitations.append("No reference corpus records were available during this comparison; add or import projects to benchmark novelty.")
+
     return {
         "novelty_score": novelty_score,
         "proposal_novelty_score": proposal_novelty_score,
@@ -151,6 +207,11 @@ def analyze_novelty(
         "lexical_diversity_percent": lexical_diversity,
         "detected_methods": method_hits[:10],
         "detected_evaluation_terms": eval_hits[:10],
+        "common_concepts": common_concepts[:12],
+        "overlapping_objectives": overlapping_objectives,
+        "similar_problem_statements": similar_problem_statements,
+        "distinctive_aspects": distinctive_aspects,
+        "evidence_limitations": evidence_limitations,
         "corpus_compared": compared_count > 0,
         "basis": basis,
         "recommendations": recommendations,

@@ -40,12 +40,14 @@ def run_quick_analysis(
         problem_statement=payload.problem_statement.strip(),
         methodology=payload.methodology.strip() if payload.methodology else None,
         keywords=payload.keywords.strip() if payload.keywords else None,
+        objectives=payload.objectives.strip() if payload.objectives else None,
+        proposed_solution=payload.proposed_solution.strip() if payload.proposed_solution else None,
     )
 
 
 @router.post("/batch")
 def run_batch_analysis(
-    _: User = Depends(require_roles("coordinator", "administrator")),
+    _: User = Depends(require_roles("coordinator", "hod", "administrator")),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     """Cluster all persisted FYP proposals and identify overlap hotspots."""
@@ -65,12 +67,31 @@ def run_batch_analysis(
         )
         for project in projects
     ]
+    domain_counts: Dict[str, int] = {}
+    year_counts: Dict[str, int] = {}
+    for p in projects:
+        d = (p.domain or "General").strip()
+        domain_counts[d] = domain_counts.get(d, 0) + 1
+        y = (p.academic_year or str(p.created_at.year if p.created_at else "Unknown")).strip()
+        year_counts[y] = year_counts.get(y, 0) + 1
+    domain_distribution = [
+        {"domain": k, "count": v}
+        for k, v in sorted(domain_counts.items(), key=lambda x: x[1], reverse=True)
+    ]
+    year_comparison = [
+        {"year": k, "count": v}
+        for k, v in sorted(year_counts.items())
+    ]
+
     if len(projects) < 2:
         return {
             "record_count": len(projects),
             "cluster_count": 0,
             "clusters": [],
             "overlap_hotspots": [],
+            "domain_distribution": domain_distribution,
+            "year_comparison": year_comparison,
+            "repeated_themes": [],
             "method": "kmeans-fallback",
             "warning": "At least two stored proposals are required for repository-wide clustering.",
         }
@@ -135,11 +156,24 @@ def run_batch_analysis(
                 )
     hotspots.sort(key=lambda item: item["similarity_percent"], reverse=True)
 
+    repeated_themes = [
+        {
+            "cluster_id": c["cluster_id"],
+            "theme": ", ".join(c["representative_keywords"][:4]),
+            "project_count": c["size"],
+        }
+        for c in clusters
+        if c["size"] >= 2
+    ]
+
     return {
         "record_count": len(projects),
         "cluster_count": len(clusters),
         "clusters": clusters,
         "overlap_hotspots": hotspots[:20],
+        "domain_distribution": domain_distribution,
+        "year_comparison": year_comparison,
+        "repeated_themes": repeated_themes,
         "method": "TF-IDF + KMeans fallback (UMAP/HDBSCAN/BERTopic optional)",
         "warning": "This batch view is repository clustering, not plagiarism adjudication.",
     }

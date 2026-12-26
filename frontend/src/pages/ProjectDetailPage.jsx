@@ -1,45 +1,71 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AnalysisResultsPanel from "../components/AnalysisResultsPanel";
+import { StatusPill } from "../components/ScoreBadge";
+import { ErrorNotification, SuccessNotification } from "../components/Notifications";
 import { projectsApi, reportsApi } from "../services/api";
+
+const JOURNEY_STEPS = [
+  { key: "submitted", label: "Proposal Submitted" },
+  { key: "analyzed", label: "AI Analyzed" },
+  { key: "in_review", label: "Faculty Review" },
+  { key: "approved", label: "Approved" },
+  { key: "development", label: "Development" },
+  { key: "completed", label: "Completed" },
+];
+
+function getStepIndex(proj) {
+  if (!proj) return 0;
+  if (proj.status === "completed") return 5;
+  if (proj.status === "development" || proj.status === "final_submission") return 4;
+  if (proj.review_status === "approved" || proj.status === "approved") return 3;
+  if (proj.review_status === "in_review" || proj.review_status === "revision_requested") return 2;
+  if (proj.novelty_score !== null && proj.novelty_score !== undefined) return 1;
+  return 0;
+}
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [project, setProject] = useState(null);
+  const [revisions, setRevisions] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [actionMsg, setActionMsg] = useState("");
+  const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
-
   const [editing, setEditing] = useState(false);
-  const [editForm, setEditForm] = useState({
-    title: "",
-    domain: "",
-    abstract: "",
-    problem_statement: "",
-    methodology: "",
-    keywords: "",
-    status: "analyzed",
-  });
+  const [editForm, setEditForm] = useState({});
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    projectsApi
-      .get(id)
-      .then((data) => {
+    Promise.all([
+      projectsApi.get(id),
+      projectsApi.revisions(id).catch(() => []),
+      projectsApi.reviews(id).catch(() => []),
+      projectsApi.supervisionNotes(id).catch(() => []),
+    ])
+      .then(([data, revData, reviewData, noteData]) => {
         if (!active) return;
         setProject(data);
+        setRevisions(revData);
+        setReviews(reviewData);
+        setNotes(noteData);
         setEditForm({
           title: data.title,
           domain: data.domain,
           abstract: data.abstract,
           problem_statement: data.problem_statement,
+          objectives: data.objectives || "",
+          proposed_solution: data.proposed_solution || "",
           methodology: data.methodology || "",
           keywords: data.keywords || "",
-          status: data.status,
+          deadline: data.deadline || "",
+          progress_percent: data.progress_percent ?? 0,
+          change_note: "",
         });
       })
       .catch((err) => {
@@ -56,11 +82,11 @@ export default function ProjectDetailPage() {
   const handleReanalyze = async () => {
     setBusy(true);
     setError("");
-    setActionMsg("");
+    setSuccess("");
     try {
       const updated = await projectsApi.analyze(id);
       setProject(updated);
-      setActionMsg("Re-analysis completed against the current corpus.");
+      setSuccess("Re-analysis completed against the latest reference corpus.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -72,12 +98,17 @@ export default function ProjectDetailPage() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    setActionMsg("");
+    setSuccess("");
     try {
-      const updated = await projectsApi.update(id, editForm);
+      const updated = await projectsApi.update(id, {
+        ...editForm,
+        progress_percent: Number(editForm.progress_percent),
+      });
       setProject(updated);
+      const revData = await projectsApi.revisions(id).catch(() => []);
+      setRevisions(revData);
       setEditing(false);
-      setActionMsg("Project updated. Click 'Re-run AI Analysis' to refresh scores.");
+      setSuccess("Proposal updated and revision snapshot recorded.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -98,194 +129,220 @@ export default function ProjectDetailPage() {
   };
 
   if (loading) {
+    return <div className="iq-card p-8 text-center text-sm text-[#738196]">Loading FYP workspace...</div>;
+  }
+  if (!project) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-        Loading project details...
+      <div className="space-y-4">
+        <ErrorNotification message={error || "Project not found."} />
+        <Link to="/projects" className="iq-btn-secondary">&larr; Back to My FYPs</Link>
       </div>
     );
   }
 
-  if (!project) {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error || "Project not found."}
-        </div>
-        <Link to="/projects" className="text-sm font-semibold text-blue-400 hover:underline">
-          &larr; Back to Projects
-        </Link>
-      </div>
-    );
-  }
+  const currentStep = getStepIndex(project);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Link to="/projects" className="text-xs font-semibold text-blue-400 hover:text-blue-300">
-            &larr; All Projects
+        <div className="min-w-0">
+          <Link to="/projects" className="text-xs font-semibold text-[#376DB2] hover:underline">
+            &larr; Back to My FYPs
           </Link>
-          <h1 className="mt-2 text-2xl font-bold text-white">{project.title}</h1>
-          <div className="mt-1 text-xs text-slate-400">
-            Domain: <span className="text-slate-200">{project.domain}</span> &middot; Status:{" "}
-            <span className="text-slate-200">{project.status}</span>
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#193452]">{project.title}</h1>
+            <StatusPill status={project.review_status || project.status} />
           </div>
+          <p className="mt-1 text-xs text-[#738196]">
+            {project.domain} &middot; {project.department || "Computer Science"} &middot; Version {project.version || 1}
+            {project.deadline ? ` · Deadline: ${project.deadline}` : ""}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setEditing((prev) => !prev)}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
-          >
-            {editing ? "Cancel Edit" : "Edit Proposal"}
+          <button type="button" onClick={() => setEditing((v) => !v)} className="iq-btn-secondary">
+            {editing ? "Cancel Edit" : "Edit / Revise"}
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleReanalyze}
-            className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60 cursor-pointer"
-          >
-            {busy ? "Working..." : "Re-run AI Analysis"}
+          <button type="button" onClick={handleReanalyze} disabled={busy} className="iq-btn-secondary">
+            Re-run Analysis
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleGenerateReport}
-            className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 cursor-pointer"
-          >
+          <button type="button" onClick={handleGenerateReport} disabled={busy} className="iq-btn-primary">
             Generate Report
           </button>
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
-      {actionMsg && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-300">
-          {actionMsg}
-        </div>
-      )}
+      {error && <ErrorNotification message={error} onClose={() => setError("")} />}
+      {success && <SuccessNotification message={success} onClose={() => setSuccess("")} />}
 
-      {editing ? (
-        <form
-          onSubmit={handleSaveEdit}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4"
-        >
+      {/* Project Journey Stepper */}
+      <section className="iq-card p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-bold text-[#193452]">Project Journey</h2>
+          <span className="text-xs font-semibold text-[#268B80]">{project.progress_percent ?? 0}% complete</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {JOURNEY_STEPS.map((step, idx) => {
+            const done = idx <= currentStep;
+            return (
+              <div
+                key={step.key}
+                className={`rounded-xl border px-3 py-2.5 text-center text-xs font-semibold ${
+                  done
+                    ? "border-[#C4E7E2] bg-[#E8F5F3] text-[#19635B]"
+                    : "border-[#E4EAF1] bg-[#F7F9FC] text-[#9AA6B8]"
+                }`}
+              >
+                <div className="text-[10px] opacity-75">Step {idx + 1}</div>
+                <div className="mt-0.5">{step.label}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {editing && (
+        <form onSubmit={handleSaveEdit} className="iq-card p-5 sm:p-6 space-y-4">
+          <h2 className="text-base font-bold text-[#193452]">Revise Proposal</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Title</label>
-              <input
-                type="text"
-                required
-                value={editForm.title}
-                onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-              />
+              <label className="iq-label">Title</label>
+              <input required className="iq-input" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Domain</label>
-              <input
-                type="text"
-                required
-                value={editForm.domain}
-                onChange={(e) => setEditForm({ ...editForm, domain: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-              />
+              <label className="iq-label">Domain</label>
+              <input required className="iq-input" value={editForm.domain} onChange={(e) => setEditForm({ ...editForm, domain: e.target.value })} />
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Abstract</label>
-            <textarea
-              rows={3}
-              required
-              value={editForm.abstract}
-              onChange={(e) => setEditForm({ ...editForm, abstract: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-            />
+            <label className="iq-label">Abstract</label>
+            <textarea required rows={3} className="iq-input" value={editForm.abstract} onChange={(e) => setEditForm({ ...editForm, abstract: e.target.value })} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Problem Statement
-            </label>
-            <textarea
-              rows={2}
-              required
-              value={editForm.problem_statement}
-              onChange={(e) => setEditForm({ ...editForm, problem_statement: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-            />
+            <label className="iq-label">Problem Statement</label>
+            <textarea required rows={3} className="iq-input" value={editForm.problem_statement} onChange={(e) => setEditForm({ ...editForm, problem_statement: e.target.value })} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Methodology</label>
-              <textarea
-                rows={2}
-                value={editForm.methodology}
-                onChange={(e) => setEditForm({ ...editForm, methodology: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-              />
+              <label className="iq-label">Objectives</label>
+              <textarea rows={2} className="iq-input" value={editForm.objectives} onChange={(e) => setEditForm({ ...editForm, objectives: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Keywords</label>
-              <input
-                type="text"
-                value={editForm.keywords}
-                onChange={(e) => setEditForm({ ...editForm, keywords: e.target.value })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-              />
+              <label className="iq-label">Methodology</label>
+              <textarea rows={2} className="iq-input" value={editForm.methodology} onChange={(e) => setEditForm({ ...editForm, methodology: e.target.value })} />
             </div>
           </div>
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 cursor-pointer"
-            >
-              Save Changes
-            </button>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="iq-label">Deadline</label>
+              <input type="date" className="iq-input" value={editForm.deadline} onChange={(e) => setEditForm({ ...editForm, deadline: e.target.value })} />
+            </div>
+            <div>
+              <label className="iq-label">Progress (%)</label>
+              <input type="number" min={0} max={100} className="iq-input" value={editForm.progress_percent} onChange={(e) => setEditForm({ ...editForm, progress_percent: e.target.value })} />
+            </div>
+            <div>
+              <label className="iq-label">Revision Note</label>
+              <input className="iq-input" value={editForm.change_note} onChange={(e) => setEditForm({ ...editForm, change_note: e.target.value })} placeholder="Summary of changes" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditing(false)} className="iq-btn-secondary">Cancel</button>
+            <button type="submit" disabled={busy} className="iq-btn-primary">Save Revision</button>
           </div>
         </form>
+      )}
+
+      {/* Proposal Details */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <section className="iq-card p-5 space-y-2">
+          <h2 className="text-sm font-bold text-[#193452]">Abstract</h2>
+          <p className="text-sm text-[#243247] leading-relaxed whitespace-pre-wrap">{project.abstract}</p>
+        </section>
+        <section className="iq-card p-5 space-y-2">
+          <h2 className="text-sm font-bold text-[#193452]">Problem Statement</h2>
+          <p className="text-sm text-[#243247] leading-relaxed whitespace-pre-wrap">{project.problem_statement}</p>
+        </section>
+      </div>
+
+      {/* AI Analysis Panel */}
+      {project.analysis_summary ? (
+        <AnalysisResultsPanel analysis={project.analysis_summary} />
       ) : (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Abstract
-            </h2>
-            <p className="mt-1 text-sm text-slate-200 leading-relaxed">{project.abstract}</p>
-          </div>
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Problem Statement
-            </h2>
-            <p className="mt-1 text-sm text-slate-200 leading-relaxed">
-              {project.problem_statement}
-            </p>
-          </div>
-          {project.methodology && (
-            <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Methodology
-              </h2>
-              <p className="mt-1 text-sm text-slate-200 leading-relaxed">{project.methodology}</p>
-            </div>
-          )}
-          {project.keywords && (
-            <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Keywords
-              </h2>
-              <p className="mt-1 text-sm text-slate-300">{project.keywords}</p>
-            </div>
-          )}
+        <div className="iq-card p-6 text-center text-sm text-[#738196] space-y-3">
+          <p>Proposal was updated and needs re-analysis to refresh novelty and similarity evidence.</p>
+          <button type="button" onClick={handleReanalyze} className="iq-btn-primary">Run AI Analysis</button>
         </div>
       )}
 
-      <AnalysisResultsPanel analysis={project.analysis_summary} />
+      {/* Faculty Review Decisions (Human-in-the-loop) */}
+      <section className="iq-card p-5 space-y-3">
+        <h2 className="text-base font-bold text-[#193452]">Faculty Review Decisions</h2>
+        <p className="text-xs text-[#738196]">Human reviewer decisions are recorded separately from automated AI assessments.</p>
+        {reviews.length === 0 ? (
+          <p className="text-xs text-[#738196] py-2">No faculty decisions recorded yet.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {reviews.map((rev) => (
+              <div key={rev.id} className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-4 space-y-1.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-[#193452]">
+                    {rev.reviewer_name} ({rev.reviewer_role}) &middot; Proposal v{rev.project_version}
+                  </div>
+                  <StatusPill status={rev.decision} />
+                </div>
+                <p className="text-[#243247]">{rev.reason}</p>
+                {rev.comments && <p className="text-[#738196]">{rev.comments}</p>}
+                <div className="text-[11px] text-[#9AA6B8]">
+                  AI Snapshot at Review: Novelty {rev.ai_novelty_score ?? "—"}% &middot; Similarity {rev.ai_duplication_score ?? "—"}%
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Supervision Notes & Revision History */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <section className="iq-card p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#193452]">Supervision Notes &amp; Milestones</h2>
+          {notes.length === 0 ? (
+            <p className="text-xs text-[#738196]">No meeting notes or milestones added yet.</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {notes.map((n) => (
+                <li key={n.id} className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-3 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#193452]">{n.title}</span>
+                    <StatusPill status={n.status} />
+                  </div>
+                  <p className="text-[#243247]">{n.content}</p>
+                  <div className="text-[11px] text-[#9AA6B8]">{n.note_type} &middot; {n.author_name}{n.due_date ? ` · Due ${n.due_date}` : ""}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="iq-card p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#193452]">Revision History</h2>
+          {revisions.length === 0 ? (
+            <p className="text-xs text-[#738196]">No version snapshots recorded yet.</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {revisions.map((r) => (
+                <li key={r.id} className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-3 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#193452]">Version {r.version}: {r.change_note}</span>
+                    <span className="text-[#9AA6B8]">{r.created_at ? new Date(r.created_at).toLocaleDateString() : ""}</span>
+                  </div>
+                  <div className="text-[#738196]">{r.title}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

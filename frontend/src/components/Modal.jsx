@@ -34,13 +34,14 @@ export function ConfirmationModal({
 
   if (!open) return null;
 
-  const confirmClasses = tone === "danger"
-    ? "bg-rose-600 hover:bg-rose-500 focus:ring-rose-400"
-    : "bg-blue-600 hover:bg-blue-500 focus:ring-blue-400";
+  const confirmClasses =
+    tone === "danger"
+      ? "bg-[#B91C1C] hover:bg-[#991B1B] focus:ring-red-400"
+      : "bg-[#376DB2] hover:bg-[#2C5A96] focus:ring-blue-400";
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 px-4 py-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#193452]/40 px-4 py-6 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirmation-modal-title"
@@ -49,26 +50,37 @@ export function ConfirmationModal({
         if (event.target === event.currentTarget && !loading) onCancel();
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-[#E4EAF1] bg-white shadow-2xl">
         <div className="p-5 sm:p-6">
           <div className="flex items-start gap-4">
-            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border text-lg font-bold ${tone === "danger" ? "border-rose-500/40 bg-rose-500/15 text-rose-300" : "border-blue-500/40 bg-blue-500/15 text-blue-300"}`} aria-hidden="true">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-base font-bold ${
+                tone === "danger"
+                  ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                  : "border-[#D4E2F3] bg-[#EEF4FB] text-[#376DB2]"
+              }`}
+              aria-hidden="true"
+            >
               {icon || (tone === "danger" ? "!" : "i")}
             </div>
             <div className="min-w-0">
-              <h2 id="confirmation-modal-title" className="text-lg font-semibold text-white">{title}</h2>
-              <p id="confirmation-modal-description" className="mt-2 text-sm leading-6 text-slate-300">{description}</p>
+              <h2 id="confirmation-modal-title" className="text-lg font-semibold text-[#193452]">
+                {title}
+              </h2>
+              <p id="confirmation-modal-description" className="mt-1.5 text-sm leading-6 text-[#738196]">
+                {description}
+              </p>
             </div>
           </div>
           {children && <div className="mt-5">{children}</div>}
         </div>
-        <div className="flex flex-col-reverse gap-3 border-t border-slate-800 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+        <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4EAF1] bg-[#F7F9FC] rounded-b-2xl px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
           <button
             ref={cancelRef}
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-slate-500"
+            className="iq-btn-secondary"
           >
             {cancelLabel}
           </button>
@@ -76,7 +88,7 @@ export function ConfirmationModal({
             type="button"
             disabled={loading}
             onClick={onConfirm}
-            className={`rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 ${confirmClasses}`}
+            className={`rounded-[10px] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 transition-colors cursor-pointer ${confirmClasses}`}
           >
             {loading ? "Processing..." : confirmLabel}
           </button>
@@ -86,7 +98,15 @@ export function ConfirmationModal({
   );
 }
 
-export function DeleteConfirmationModal({ open, itemName, itemType = "item", impactText, loading, onConfirm, onCancel }) {
+export function DeleteConfirmationModal({
+  open,
+  itemName,
+  itemType = "item",
+  impactText,
+  loading,
+  onConfirm,
+  onCancel,
+}) {
   return (
     <ConfirmationModal
       open={open}
@@ -101,9 +121,26 @@ export function DeleteConfirmationModal({ open, itemName, itemType = "item", imp
   );
 }
 
-export function PermissionModal({ open, title = "Permission required", description, onCancel, onConfirm, confirmLabel = "Request access" }) {
+export function PermissionModal({
+  open,
+  title = "Permission required",
+  description,
+  onCancel,
+  onConfirm,
+  confirmLabel = "Request access",
+}) {
   return (
-    <ConfirmationModal open={open} title={title} description={description} confirmLabel={confirmLabel} cancelLabel="Not now" tone="info" onCancel={onCancel} onConfirm={onConfirm} icon="P" />
+    <ConfirmationModal
+      open={open}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      cancelLabel="Not now"
+      tone="info"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+      icon="P"
+    />
   );
 }
 
@@ -139,14 +176,26 @@ export function SessionExpiredModal({ open, onSignIn }) {
   );
 }
 
-export function LoadingDialog({ open, title = "Processing", description = "Please wait while AcademiaIQ completes this action." }) {
+export function LoadingDialog({
+  open,
+  title = "Processing",
+  description = "Please wait while AcademiaIQ completes this action.",
+}) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 px-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-blue-400" aria-hidden="true" />
-        <h2 className="mt-4 text-base font-semibold text-white">{title}</h2>
-        <p className="mt-2 text-sm text-slate-400">{description}</p>
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#193452]/35 px-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="w-full max-w-sm rounded-2xl border border-[#E4EAF1] bg-white p-6 text-center shadow-2xl">
+        <div
+          className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E4EAF1] border-t-[#376DB2]"
+          aria-hidden="true"
+        />
+        <h2 className="mt-4 text-base font-semibold text-[#193452]">{title}</h2>
+        <p className="mt-1.5 text-sm text-[#738196]">{description}</p>
       </div>
     </div>
   );

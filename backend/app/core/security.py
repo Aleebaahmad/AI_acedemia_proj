@@ -194,18 +194,53 @@ def get_current_user(
     return user
 
 
+ROLE_ALIASES = {
+    "admin": "administrator",
+    "fyp_coordinator": "coordinator",
+    "researcher": "student",
+    "teacher": "supervisor",
+    "instructor": "supervisor",
+}
+
+FACULTY_ROLES = {"supervisor", "co_supervisor", "hod", "instructor", "coordinator", "administrator"}
+
+
+def normalize_role(role: Optional[str]) -> str:
+    raw = (role or "student").strip().lower()
+    return ROLE_ALIASES.get(raw, raw)
+
+
+def get_effective_roles(user: User) -> set[str]:
+    """Return normalized primary + secondary roles held by a user."""
+    roles = {normalize_role(user.role)}
+    raw_role = (user.role or "").strip().lower()
+    if raw_role:
+        roles.add(raw_role)
+    raw_secondary = getattr(user, "secondary_roles", None) or "[]"
+    try:
+        parsed = json.loads(raw_secondary) if isinstance(raw_secondary, str) else list(raw_secondary)
+        if isinstance(parsed, list):
+            for item in parsed:
+                if isinstance(item, str) and item.strip():
+                    roles.add(item.strip().lower())
+                    roles.add(normalize_role(item))
+    except (ValueError, TypeError):
+        pass
+    return roles
+
+
+def is_faculty_user(user: User) -> bool:
+    return bool(get_effective_roles(user) & FACULTY_ROLES)
+
+
 def require_roles(*allowed_roles: str):
     """FastAPI dependency that rejects users without an approved role."""
     normalized = {role.strip().lower() for role in allowed_roles}
+    normalized |= {normalize_role(role) for role in allowed_roles}
 
     def role_guard(current_user: User = Depends(get_current_user)) -> User:
-        role = (current_user.role or "student").strip().lower()
-        aliases = {
-            "admin": "administrator",
-            "fyp_coordinator": "coordinator",
-            "researcher": "student",
-        }
-        if aliases.get(role, role) not in normalized:
+        effective = get_effective_roles(current_user)
+        if not (effective & normalized):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to access this resource.",

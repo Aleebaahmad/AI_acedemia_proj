@@ -1,5 +1,6 @@
 """Researcher feedback submission and retrieval endpoints."""
 
+from datetime import datetime, timedelta, timezone
 from typing import List
 import json
 
@@ -70,46 +71,83 @@ def feedback_analytics(
 
 @router.get("/coordinator/analytics")
 def coordinator_feedback_analytics(
-    _: User = Depends(require_roles("coordinator", "administrator")),
+    _: User = Depends(require_roles("coordinator", "hod", "administrator")),
     db: Session = Depends(get_db),
 ):
-    """Return anonymized cross-student feedback trends and configurable negative alerts."""
+    """Return anonymized cross-student feedback trends with minimum aggregation threshold."""
     rows = db.query(Feedback).order_by(Feedback.created_at.desc()).all()
+    min_threshold = max(1, settings.FEEDBACK_MIN_AGGREGATION)
+    threshold_met = len(rows) >= min_threshold
     sentiment_distribution = {"positive": 0, "negative": 0, "neutral": 0, "mixed": 0}
     aspect_distribution = {}
     category_distribution = {}
+    language_distribution = {}
+    monthly_trends = {}
     alerts = []
+    window_start = datetime.now(timezone.utc) - timedelta(days=max(1, settings.ALERT_WINDOW_DAYS))
+    window_rows = [
+        item
+        for item in rows
+        if item.created_at is not None
+        and (
+            item.created_at.replace(tzinfo=timezone.utc)
+            if item.created_at.tzinfo is None
+            else item.created_at
+        ) >= window_start
+    ]
 
     for item in rows:
         result = analyze_student_feedback(item.comment)
         overall = result["overall_sentiment"]
         sentiment_distribution[overall] = sentiment_distribution.get(overall, 0) + 1
         category_distribution[item.category] = category_distribution.get(item.category, 0) + 1
+        lang = getattr(item, "language", "english") or "english"
+        language_distribution[lang] = language_distribution.get(lang, 0) + 1
+        month_key = item.created_at.strftime("%Y-%m") if item.created_at else "unknown"
+        mbucket = monthly_trends.setdefault(month_key, {"month": month_key, "positive": 0, "negative": 0, "neutral": 0, "mixed": 0})
+        mbucket[overall] = mbucket.get(overall, 0) + 1
+
         for aspect, details in result["aspects"].items():
             bucket = aspect_distribution.setdefault(
                 aspect,
                 {"positive": 0, "negative": 0, "neutral": 0, "mixed": 0, "evidence": []},
             )
             bucket[details["sentiment"]] = bucket.get(details["sentiment"], 0) + 1
-            if details["sentiment"] == "negative":
+            if details["sentiment"] == "negative" and threshold_met:
                 bucket["evidence"].append(
                     item.comment.strip()[:180] + ("..." if len(item.comment.strip()) > 180 else "")
                 )
                 bucket["evidence"] = bucket["evidence"][-3:]
 
+    window_aspect_distribution = {}
+    for item in window_rows:
+        result = analyze_student_feedback(item.comment)
+        for aspect, details in result["aspects"].items():
+            bucket = window_aspect_distribution.setdefault(
+                aspect,
+                {"positive": 0, "negative": 0, "neutral": 0, "mixed": 0},
+            )
+            bucket[details["sentiment"]] = bucket.get(details["sentiment"], 0) + 1
+
     for aspect, bucket in aspect_distribution.items():
-        negative_count = bucket["negative"]
-        total_count = negative_count + bucket["positive"] + bucket["neutral"] + bucket["mixed"]
+        window_bucket = window_aspect_distribution.get(aspect)
+        if window_bucket is None:
+            continue
+        negative_count = window_bucket["negative"]
+        total_count = negative_count + window_bucket["positive"] + window_bucket["neutral"] + window_bucket["mixed"]
         negative_ratio = negative_count / total_count if total_count else 0.0
         if negative_count >= settings.NEGATIVE_TREND_MIN_COUNT and negative_ratio >= settings.NEGATIVE_TREND_RATIO:
             severity = "critical" if negative_ratio >= 0.80 else "high"
-            trend = f"{negative_count} negative comments out of {total_count} detected for {aspect}"
+            trend = (
+                f"{negative_count} negative comments out of {total_count} detected for {aspect} "
+                f"within the last {settings.ALERT_WINDOW_DAYS} days"
+            )
             alert = CoordinatorAlert(
                 severity=severity,
                 category="student_voice",
                 aspect=aspect,
                 trend=trend,
-                supporting_feedback=json.dumps(bucket["evidence"]),
+                supporting_feedback=json.dumps(bucket["evidence"] if threshold_met else []),
                 recommendation=f"Review {aspect.lower()} immediately and coordinate a corrective action with the relevant supervisor.",
             )
             db.add(alert)
@@ -119,34 +157,47 @@ def coordinator_feedback_analytics(
                     "category": "student_voice",
                     "aspect": aspect,
                     "trend": trend,
-                    "supporting_anonymised_feedback": bucket["evidence"],
+                    "supporting_anonymised_feedback": bucket["evidence"] if threshold_met else [],
                     "recommended_coordinator_attention": alert.recommendation,
                 }
             )
     if alerts:
         db.commit()
 
-    anonymized_rows = [
-        {
-            "id": item.id,
-            "category": item.category,
-            "rating": item.rating,
-            "comment": item.comment,
-            "created_at": item.created_at,
-        }
-        for item in rows
-    ]
+    anonymized_rows = (
+        [
+            {
+                "id": item.id,
+                "category": item.category,
+                "language": getattr(item, "language", "english") or "english",
+                "rating": item.rating,
+                "comment": item.comment,
+                "created_at": item.created_at,
+            }
+            for item in rows
+        ]
+        if threshold_met
+        else []
+    )
     return {
         "feedback_count": len(rows),
+        "minimum_aggregation_threshold": min_threshold,
+        "aggregation_threshold_met": threshold_met,
         "sentiment_distribution": sentiment_distribution,
         "aspect_distribution": {
             name: {key: value for key, value in bucket.items() if key != "evidence"}
             for name, bucket in aspect_distribution.items()
         },
         "category_distribution": category_distribution,
+        "language_distribution": language_distribution,
+        "historical_trends": [monthly_trends[k] for k in sorted(monthly_trends.keys())],
         "alerts": alerts,
         "anonymised_feedback": anonymized_rows[:100],
-        "anonymisation": "No student or account identifiers are exposed in this faculty/coordinator response.",
+        "anonymisation": (
+            "No student or account identifiers are exposed in this faculty/coordinator response."
+            if threshold_met
+            else f"Privacy protection active: individual anonymized comments are hidden until at least {min_threshold} submissions are recorded."
+        ),
     }
 
 
@@ -188,6 +239,8 @@ def submit_feedback(
         user_id=current_user.id,
         project_id=payload.project_id,
         category=payload.category,
+        language=payload.language,
+        is_anonymous=payload.is_anonymous,
         rating=payload.rating,
         comment=payload.comment.strip(),
     )

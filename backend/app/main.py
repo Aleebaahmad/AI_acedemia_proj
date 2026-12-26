@@ -9,19 +9,33 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.analysis import router as analysis_router
+from app.api.approvals import router as approvals_router
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
 from app.api.feedback import router as feedback_router
+from app.api.invoices import router as invoices_router
 from app.api.papers import router as papers_router
+from app.api.platform import router as platform_router
 from app.api.projects import router as projects_router
 from app.api.reports import router as reports_router
+from app.api.supervisor_requests import router as supervisor_requests_router
 from app.core.config import settings
 from app.database.session import get_db, init_db
 from app.database.session import SessionLocal
+from app.models.research import Project, ResearchRecord
 from app.services.duplication_engine import load_local_dataset_records
 
 
 logger = logging.getLogger("academia_iq")
+
+# Show Student Invoice and SMTP log lines in the backend console.
+if not logger.handlers:
+    _console_handler = logging.StreamHandler()
+    _console_handler.setFormatter(
+        logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+    )
+    logger.addHandler(_console_handler)
+    logger.setLevel(logging.INFO)
 
 
 @asynccontextmanager
@@ -94,14 +108,14 @@ def home(request: Request):
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AcademiaIQ API</title>
     <style>
-      body {{ font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }}
-      .card {{ max-width: 720px; margin: 2rem auto; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 2rem; }}
-      h1 {{ margin: 0 0 0.5rem; color: #60a5fa; }}
-      p {{ color: #cbd5e1; line-height: 1.6; }}
+      body {{ font-family: Inter, system-ui, -apple-system, sans-serif; background: #F7F9FC; color: #243247; margin: 0; padding: 2rem; }}
+      .card {{ max-width: 720px; margin: 2rem auto; background: #FFFFFF; border: 1px solid #E4EAF1; border-radius: 16px; padding: 2rem; box-shadow: 0 4px 24px rgba(25,52,82,0.06); }}
+      h1 {{ margin: 0 0 0.5rem; color: #193452; }}
+      p {{ color: #738196; line-height: 1.6; }}
       .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 1.5rem; }}
-      a {{ display: block; text-decoration: none; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: 0.85rem 1rem; border-radius: 10px; font-weight: 600; }}
-      a:hover {{ border-color: #60a5fa; color: #ffffff; }}
-      .meta {{ margin-top: 1.5rem; font-size: 0.875rem; color: #94a3b8; }}
+      a {{ display: block; text-decoration: none; background: #F7F9FC; border: 1px solid #E4EAF1; color: #193452; padding: 0.85rem 1rem; border-radius: 10px; font-weight: 600; }}
+      a:hover {{ border-color: #376DB2; color: #376DB2; }}
+      .meta {{ margin-top: 1.5rem; font-size: 0.875rem; color: #738196; }}
     </style>
   </head>
   <body>
@@ -134,7 +148,10 @@ def home(request: Request):
 @app.get("/health")
 def health(db: Session = Depends(get_db)):
     """Report runtime health and safe non-secret integration status."""
-    corpus_records = len(load_local_dataset_records())
+    dataset_records = len(load_local_dataset_records())
+    project_records = db.query(Project).filter(Project.is_public_repository.is_(True)).count()
+    research_records = db.query(ResearchRecord).count()
+    corpus_records = dataset_records + project_records + research_records
     return {
         "status": "running",
         "project": "AcademiaIQ",
@@ -151,3 +168,7 @@ app.include_router(feedback_router)
 app.include_router(analysis_router)
 app.include_router(papers_router)
 app.include_router(reports_router)
+app.include_router(platform_router)
+app.include_router(invoices_router)
+app.include_router(approvals_router)
+app.include_router(supervisor_requests_router)

@@ -37,11 +37,22 @@ class Settings(BaseSettings):
     SEMANTIC_MODEL: str = "sentence-transformers/all-mpnet-base-v2"
     NEGATIVE_TREND_MIN_COUNT: int = 3
     NEGATIVE_TREND_RATIO: float = 0.60
+    FEEDBACK_MIN_AGGREGATION: int = 3
+    ALERT_WINDOW_DAYS: int = 30
     REDIS_URL: str = ""
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     SEMANTIC_SCHOLAR_API_KEY: str = ""
     DBLP_API_URL: str = "https://dblp.org/search/publ/api"
     SEMANTIC_SCHOLAR_API_URL: str = "https://api.semanticscholar.org/graph/v1"
+
+    # Student Invoice module
+    FRONTEND_URL: str = "http://localhost:5173"
+    INVOICE_TOKEN_EXPIRE_HOURS: int = 72
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
 
     @property
     def effective_database_url(self) -> str:
@@ -65,6 +76,29 @@ class Settings(BaseSettings):
     def supabase_configured(self) -> bool:
         """Return True when Supabase project URL and anon key are configured."""
         return bool(self.SUPABASE_URL.strip() and self.SUPABASE_ANON_KEY.strip())
+
+    @property
+    def smtp_configured(self) -> bool:
+        """Return True when SMTP is fully configured.
+
+        A sender address (or user) and a host are required. When a user name
+        is set, a password is also required. If any needed value is empty,
+        the app stays in DEV MODE and prints the email to the console.
+        """
+        host = self.SMTP_HOST.strip()
+        sender = self.SMTP_FROM.strip() or self.SMTP_USER.strip()
+        user = self.SMTP_USER.strip()
+        password = self.SMTP_PASSWORD.strip()
+        if not host or not sender:
+            return False
+        if user and not password:
+            return False
+        return True
+
+    @property
+    def smtp_from_address(self) -> str:
+        """Sender address for outbound emails."""
+        return self.SMTP_FROM.strip() or self.SMTP_USER.strip()
 
     @property
     def has_insecure_default_secret(self) -> bool:
