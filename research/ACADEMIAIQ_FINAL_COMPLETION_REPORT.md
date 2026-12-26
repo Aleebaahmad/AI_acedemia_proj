@@ -153,4 +153,10 @@ No rewriting or removal occurred. Existing student/faculty navigation and module
 
 ## 14. Publishing
 
-Publishing details will be added after the final commit and remote verification.
+Publishing details:
+
+- Branch: `copilot/academiaiq-completion-audit`
+- Implementation commit: `b89c1a8`
+- Remote: `https://github.com/Aleebaahmad/AI_acedemia_proj`
+- Branch URL: `https://github.com/Aleebaahmad/AI_acedemia_proj/tree/copilot/academiaiq-completion-audit`
+- Push result: successfully pushed as a new normal branch; no force-push or history rewrite used.
