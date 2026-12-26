@@ -111,7 +111,15 @@ export default function Layout() {
   const location = useLocation();
 
   const faculty = isFacultyUser(user);
-  const navGroups = faculty ? buildFacultyNav(user) : STUDENT_NAV;
+  const rawRole = (user?.role || "").trim().toLowerCase();
+  const approverOnly = rawRole === "hod" || rawRole === "instructor";
+  const approverNav = [
+    { group: "Approvals", items: [
+      { to: "/faculty/dashboard", label: "Dashboard", icon: IconDashboard },
+      { to: "/approvals", label: "Approval Requests", icon: IconReceipt },
+    ]},
+  ];
+  const navGroups = approverOnly ? approverNav : faculty ? buildFacultyNav(user) : STUDENT_NAV;
 
   useEffect(() => {
     let active = true;
