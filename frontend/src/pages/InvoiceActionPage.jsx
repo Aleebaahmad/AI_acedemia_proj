@@ -82,62 +82,62 @@ export default function InvoiceActionPage() {
       : "Approve request";
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white px-4 py-10">
+    <div className="min-h-screen bg-[#F7F9FC] text-[#193452] px-4 py-10">
       <div className="mx-auto w-full max-w-xl">
-        <Link to="/" className="text-2xl font-bold text-blue-400">
+        <Link to="/" className="text-2xl font-bold text-[#376DB2]">
           AcademiaIQ
         </Link>
-        <p className="mt-1 text-xs text-slate-400">Approval request</p>
+        <p className="mt-1 text-xs text-[#738196]">Approval request</p>
 
-        <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:p-6">
+        <div className="mt-6 rounded-xl border border-[#E4EAF1] bg-white p-5 sm:p-6">
           {result ? (
             <div>
-              <h1 className="text-lg font-semibold text-emerald-300">Action saved</h1>
-              <p className="mt-2 text-sm text-slate-300">{result}</p>
+              <h1 className="text-lg font-semibold text-[#166534]">Action saved</h1>
+              <p className="mt-2 text-sm text-[#243247]">{result}</p>
             </div>
           ) : loading ? (
-            <p className="text-sm text-slate-400">Checking the link...</p>
+            <p className="text-sm text-[#738196]">Checking the link...</p>
           ) : !info ? (
-            <p className="text-sm text-rose-300">{error || "Could not load this link."}</p>
+            <p className="text-sm text-[#991B1B]">{error || "Could not load this link."}</p>
           ) : !info.valid ? (
             <div>
-              <h1 className="text-lg font-semibold text-amber-300">This link cannot be used</h1>
-              <p className="mt-2 text-sm text-slate-300">{info.message}</p>
+              <h1 className="text-lg font-semibold text-[#92400E]">This link cannot be used</h1>
+              <p className="mt-2 text-sm text-[#243247]">{info.message}</p>
             </div>
           ) : (
             <div className="space-y-4">
               <div>
-                <h1 className="text-lg font-semibold text-white">
+                <h1 className="text-lg font-semibold text-[#193452]">
                   {typeLabel} · {info.step === "hod" ? "HOD approval" : `${instructorLabel} approval`}
                 </h1>
-                <p className="mt-1 text-sm text-slate-400">{info.message}</p>
+                <p className="mt-1 text-sm text-[#738196]">{info.message}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm">
+              <div className="rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4 text-sm">
                 <div className="flex justify-between gap-3 py-1">
-                  <span className="text-slate-400">Request type</span>
-                  <span className="text-right font-medium text-slate-100">{typeLabel}</span>
+                  <span className="text-[#738196]">Request type</span>
+                  <span className="text-right font-medium text-[#193452]">{typeLabel}</span>
                 </div>
                 {routeLabel && (
                   <div className="flex justify-between gap-3 py-1">
-                    <span className="text-slate-400">Route</span>
-                    <span className="text-right text-slate-200">{routeLabel}</span>
+                    <span className="text-[#738196]">Route</span>
+                    <span className="text-right text-[#243247]">{routeLabel}</span>
                   </div>
                 )}
                 <div className="flex justify-between gap-3 py-1">
-                  <span className="text-slate-400">Student</span>
-                  <span className="text-right text-slate-200">{studentLine}</span>
+                  <span className="text-[#738196]">Student</span>
+                  <span className="text-right text-[#243247]">{studentLine}</span>
                 </div>
                 {item?.hod_name && (
                   <div className="flex justify-between gap-3 py-1">
-                    <span className="text-slate-400">HOD</span>
-                    <span className="text-right text-slate-200">{item.hod_name}</span>
+                    <span className="text-[#738196]">HOD</span>
+                    <span className="text-right text-[#243247]">{item.hod_name}</span>
                   </div>
                 )}
                 {item?.instructor_name && (
                   <div className="flex justify-between gap-3 py-1">
-                    <span className="text-slate-400">{instructorLabel}</span>
-                    <span className="text-right text-slate-200">
+                    <span className="text-[#738196]">{instructorLabel}</span>
+                    <span className="text-right text-[#243247]">
                       {item.instructor_name}
                       {item.instructor_type ? ` (${roleLabel(item.instructor_type)})` : ""}
                     </span>
@@ -145,8 +145,8 @@ export default function InvoiceActionPage() {
                 )}
                 {item?.co_supervisor_name && (
                   <div className="flex justify-between gap-3 py-1">
-                    <span className="text-slate-400">Co-supervisor</span>
-                    <span className="text-right text-slate-200">
+                    <span className="text-[#738196]">Co-supervisor</span>
+                    <span className="text-right text-[#243247]">
                       {item.co_supervisor_name}
                       {item.co_supervisor_type
                         ? ` (${roleLabel(item.co_supervisor_type)})`
@@ -156,27 +156,27 @@ export default function InvoiceActionPage() {
                 )}
                 {fileName && (
                   <div className="flex justify-between gap-3 py-1">
-                    <span className="text-slate-400">File</span>
-                    <span className="text-right font-medium text-slate-100 break-all">
+                    <span className="text-[#738196]">File</span>
+                    <span className="text-right font-medium text-[#193452] break-all">
                       {fileName}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between gap-3 py-1">
-                  <span className="text-slate-400">Status</span>
-                  <span className="text-right text-slate-200">
+                  <span className="text-[#738196]">Status</span>
+                  <span className="text-right text-[#243247]">
                     {item?.status || application?.status}
                   </span>
                 </div>
                 {messageText && (
-                  <div className="mt-2 border-t border-slate-800 pt-2 text-slate-300">
+                  <div className="mt-2 border-t border-[#E4EAF1] pt-2 text-[#243247]">
                     Student message: {messageText}
                   </div>
                 )}
               </div>
 
               {error && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-300">
+                <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-sm text-[#991B1B]">
                   {error}
                 </div>
               )}
@@ -186,7 +186,7 @@ export default function InvoiceActionPage() {
                   type="button"
                   onClick={handleApprove}
                   disabled={busy}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 transition-colors"
+                  className="rounded-lg bg-[#268B80] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1F766D] disabled:opacity-60 transition-colors"
                 >
                   {busy ? "Please wait..." : approveLabel}
                 </button>
@@ -194,15 +194,15 @@ export default function InvoiceActionPage() {
                   type="button"
                   onClick={() => setShowReject((prev) => !prev)}
                   disabled={busy}
-                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition-colors"
+                  className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-sm font-semibold text-[#991B1B] hover:bg-[#991B1B]/20 disabled:opacity-60 transition-colors"
                 >
                   {showReject ? "Cancel Reject" : "Reject request"}
                 </button>
               </div>
 
               {showReject && (
-                <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950 p-4">
-                  <label htmlFor="reject-note" className="block text-xs font-semibold text-slate-300">
+                <div className="space-y-3 rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4">
+                  <label htmlFor="reject-note" className="block text-xs font-semibold text-[#243247]">
                     Rejection note (required)
                   </label>
                   <textarea
@@ -212,13 +212,13 @@ export default function InvoiceActionPage() {
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
                     placeholder="Write a short reason for the rejection"
-                    className="block w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
+                    className="block w-full rounded-lg border border-[#CBD7E6] bg-white px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
                   />
                   <button
                     type="button"
                     onClick={handleReject}
                     disabled={busy}
-                    className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-60 transition-colors"
+                    className="rounded-lg bg-[#B91C1C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#991B1B] disabled:opacity-60 transition-colors"
                   >
                     {busy ? "Please wait..." : "Confirm Reject"}
                   </button>

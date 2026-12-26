@@ -1,340 +1,36 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { approvalsApi, dashboardApi, invoicesApi, supervisorRequestsApi } from "../services/api";
-import { ScoreBadge, getDuplicationTone, getNoveltyTone } from "../components/ScoreBadge";
+import { isFacultyUser } from "../components/ProtectedRoute";
+import {
+  IconArrowRight,
+  IconCopyCheck,
+  IconFileText,
+  IconFolder,
+  IconReceipt,
+  IconSparkle,
+  IconUserCheck,
+} from "../components/Icons";
+import { MetricBar } from "../components/Charts";
+import { StatusPill } from "../components/ScoreBadge";
+import { ErrorNotification } from "../components/Notifications";
+import { dashboardApi } from "../services/api";
 
-const INSTRUCTOR_TYPE_LABELS = {
-  supervisor: "Supervisor / Co-supervisor",
-  co_supervisor: "Co-supervisor",
-};
-
-function statusTone(status) {
-  if (status === "Approved") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-  if (status === "Rejected") return "bg-rose-500/15 text-rose-300 border-rose-500/30";
-  if (status === "Pending at Instructor") return "bg-blue-500/15 text-blue-300 border-blue-500/30";
-  return "bg-amber-500/15 text-amber-300 border-amber-500/30";
-}
-
-function formatDate(value) {
+function formatShortDate(value) {
   if (!value) return "—";
-  const normalized =
-    value.endsWith("Z") || /[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
-}
-
-function ApproverDashboard({ user }) {
-  const role = (user?.role || "").trim().toLowerCase();
-  const isHod = role === "hod";
-  const [counts, setCounts] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    approvalsApi
-      .counts()
-      .then((data) => {
-        if (active) setCounts(data);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">
-            {isHod ? "HOD Dashboard" : "Supervisor Dashboard"}
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Welcome back, {user?.full_name}
-            {user?.institution ? ` · ${user.institution}` : ""}.
-          </p>
-        </div>
-        <Link
-          to="/approvals"
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
-        >
-          Open Approval Requests
-        </Link>
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-          Loading approval counts...
-        </div>
-      ) : counts ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-amber-500/30 bg-slate-900 p-5">
-            <div className="text-xs text-slate-400">Waiting for me</div>
-            <div className="mt-1 text-3xl font-bold text-amber-300">{counts.waiting_for_me}</div>
-          </div>
-          <div className="rounded-xl border border-emerald-500/30 bg-slate-900 p-5">
-            <div className="text-xs text-slate-400">Approved by me</div>
-            <div className="mt-1 text-3xl font-bold text-emerald-300">{counts.approved_by_me}</div>
-          </div>
-          <div className="rounded-xl border border-rose-500/30 bg-slate-900 p-5">
-            <div className="text-xs text-slate-400">Rejected by me</div>
-            <div className="mt-1 text-3xl font-bold text-rose-300">{counts.rejected_by_me}</div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function StudentDashboard({ user }) {
-  const [applications, setApplications] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([invoicesApi.list(), supervisorRequestsApi.list()])
-      .then(([apps, reqs]) => {
-        if (!active) return;
-        setApplications(apps);
-        setRequests(reqs);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const counts = {
-    "Pending at HOD": applications.filter((app) => app.status === "Pending at HOD").length,
-    "Pending at Instructor": applications.filter(
-      (app) => app.status === "Pending at Instructor"
-    ).length,
-    Approved: applications.filter((app) => app.status === "Approved").length,
-    Rejected: applications.filter((app) => app.status === "Rejected").length,
-  };
-  const pendingRequests = requests.filter((req) => req.status.startsWith("Pending")).length;
-  const approvedRequests = requests.filter((req) => req.status === "Approved").length;
-  const rejectedRequests = requests.filter((req) => req.status === "Rejected").length;
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Student Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Welcome back, {user?.full_name}
-            {user?.institution ? ` · ${user.institution}` : ""}.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Link
-            to="/invoices"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
-          >
-            Student Invoice
-          </Link>
-          <Link
-            to="/supervisor-requests"
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
-          >
-            Supervisor Requests
-          </Link>
-        </div>
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-          Loading your dashboard...
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-amber-500/30 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Pending at HOD</div>
-              <div className="mt-1 text-2xl font-bold text-amber-300">{counts["Pending at HOD"]}</div>
-            </div>
-            <div className="rounded-xl border border-blue-500/30 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Pending at Instructor</div>
-              <div className="mt-1 text-2xl font-bold text-blue-300">
-                {counts["Pending at Instructor"]}
-              </div>
-            </div>
-            <div className="rounded-xl border border-emerald-500/30 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Approved</div>
-              <div className="mt-1 text-2xl font-bold text-emerald-300">{counts.Approved}</div>
-            </div>
-            <div className="rounded-xl border border-rose-500/30 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Rejected</div>
-              <div className="mt-1 text-2xl font-bold text-rose-300">{counts.Rejected}</div>
-            </div>
-          </div>
-
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-white">Student Invoice Applications</h2>
-              <Link
-                to="/invoices"
-                className="text-xs font-semibold text-blue-400 hover:text-blue-300"
-              >
-                Open Student Invoice &rarr;
-              </Link>
-            </div>
-            {applications.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
-                No Student Invoice applications yet. Open the Student Invoice page to submit one.
-              </div>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {applications.map((app) => (
-                  <div
-                    key={app.id}
-                    className="rounded-lg border border-slate-800 bg-slate-950 p-4"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
-                        <div className="font-medium text-slate-100 break-all">
-                          {app.file_name}
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          Route: {app.route_label || "HOD then Instructor"}
-                        </div>
-                        {app.hod_name && (
-                          <div className="text-xs text-slate-400">HOD: {app.hod_name}</div>
-                        )}
-                        {app.teacher_name && (
-                          <div className="text-xs text-slate-400">
-                            Instructor: {app.teacher_name}
-                            {app.teacher_type
-                              ? ` (${INSTRUCTOR_TYPE_LABELS[app.teacher_type] || app.teacher_type})`
-                              : ""}
-                          </div>
-                        )}
-                      </div>
-                      <span
-                        className={`inline-block shrink-0 rounded border px-2.5 py-1 text-xs font-medium ${statusTone(
-                          app.status
-                        )}`}
-                      >
-                        {app.status}
-                      </span>
-                    </div>
-                    {app.status === "Rejected" && app.rejection_note && (
-                      <div className="mt-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                        Rejection note: {app.rejection_note}
-                      </div>
-                    )}
-                    <div className="mt-2 text-xs text-slate-500">
-                      Submitted: {formatDate(app.created_at)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-white">Supervisor Requests</h2>
-              <Link
-                to="/supervisor-requests"
-                className="text-xs font-semibold text-blue-400 hover:text-blue-300"
-              >
-                Open Supervisor Requests &rarr;
-              </Link>
-            </div>
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4">
-                <div className="text-xs text-slate-400">Pending</div>
-                <div className="mt-1 text-2xl font-bold text-amber-300">{pendingRequests}</div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4">
-                <div className="text-xs text-slate-400">Approved</div>
-                <div className="mt-1 text-2xl font-bold text-emerald-300">{approvedRequests}</div>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4">
-                <div className="text-xs text-slate-400">Rejected</div>
-                <div className="mt-1 text-2xl font-bold text-rose-300">{rejectedRequests}</div>
-              </div>
-            </div>
-            {requests.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
-                No supervisor requests yet.
-              </div>
-            ) : (
-              <div className="mt-4 divide-y divide-slate-800">
-                {requests.slice(0, 3).map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex flex-wrap items-start justify-between gap-3 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-100">
-                        {req.type_label} · {req.instructor_name || "—"}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        Route: {req.route_label}
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-block shrink-0 rounded border px-2.5 py-1 text-xs font-medium ${statusTone(
-                        req.status
-                      )}`}
-                    >
-                      {req.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </>
-      )}
-    </div>
-  );
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
 }
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const role = (user?.role || "").trim().toLowerCase();
-  const isApprover = role === "hod" || role === "instructor";
-  const isStudent = role === "student" || role === "researcher" || role === "";
-
+  const faculty = isFacultyUser(user);
   const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(!isApprover && !isStudent);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (isApprover || isStudent) {
-      setLoading(false);
-      return;
-    }
+    if (faculty) return;
     let active = true;
     dashboardApi
       .summary()
@@ -350,143 +46,245 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [isApprover, isStudent]);
+  }, [faculty]);
 
-  if (isApprover) {
-    return <ApproverDashboard user={user} />;
-  }
-
-  if (isStudent) {
-    return <StudentDashboard user={user} />;
+  if (faculty) {
+    return <Navigate to="/faculty/dashboard" replace />;
   }
 
   return (
     <div className="space-y-6">
+      {/* Greeting Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">Researcher Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#193452]">
             Welcome back, {user?.full_name}
-            {user?.institution ? ` · ${user.institution}` : ""}.
+          </h1>
+          <p className="mt-1 text-sm text-[#738196]">
+            {user?.institution || "Student Research Workspace"} &middot; Track your FYPs, novelty assessments, and deadlines.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <Link
-            to="/projects"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 transition-colors"
-          >
-            + New Research Project
+          <Link to="/duplication-detector" className="iq-btn-secondary">
+            <IconCopyCheck className="h-4 w-4 text-[#268B80]" />
+            Duplication Detector
           </Link>
-          <Link
-            to="/analyze"
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
-          >
-            Quick Idea Check
+          <Link to="/novelty-checker" className="iq-btn-primary">
+            <IconSparkle className="h-4 w-4" />
+            Check FYP Novelty
           </Link>
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
-          {error}
-        </div>
-      )}
+      {error && <ErrorNotification message={error} onClose={() => setError("")} />}
 
-      {loading ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-          Loading dashboard metrics...
-        </div>
-      ) : summary ? (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Total Projects</div>
-              <div className="mt-1 text-2xl font-bold text-white">{summary.total_projects}</div>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: "Submitted FYPs", value: summary?.total_projects ?? "—", tone: "text-[#193452]", sub: `${summary?.analyzed_projects ?? 0} analyzed` },
+          { label: "Pending Reviews", value: summary?.pending_reviews ?? "—", tone: "text-[#92400E]", sub: "Awaiting faculty decision" },
+          { label: "Approved Projects", value: summary?.approved_projects ?? "—", tone: "text-[#166534]", sub: `${summary?.completed_projects ?? 0} completed` },
+          { label: "Pending Revisions", value: summary?.revision_requests ?? "—", tone: "text-[#376DB2]", sub: `${summary?.total_reports ?? 0} reports saved` },
+        ].map((kpi) => (
+          <div key={kpi.label} className="iq-card p-5">
+            <div className="text-xs font-medium text-[#738196]">{kpi.label}</div>
+            <div className={`mt-1.5 text-3xl font-bold tracking-tight ${kpi.tone}`}>
+              {loading ? "…" : kpi.value}
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Analyzed Proposals</div>
-              <div className="mt-1 text-2xl font-bold text-blue-400">
-                {summary.analyzed_projects}
-              </div>
+            <div className="mt-1 text-[11px] text-[#738196]">{kpi.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Primary AI Module Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <Link
+          to="/novelty-checker"
+          className="iq-card-hover p-5 flex items-start justify-between gap-4 border-[#D4E2F3]"
+        >
+          <div className="space-y-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF4FB] text-[#376DB2]">
+              <IconSparkle className="h-5 w-5" />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Papers Analyzed</div>
-              <div className="mt-1 text-2xl font-bold text-emerald-400">{summary.total_papers}</div>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-              <div className="text-xs text-slate-400">Reports &amp; Corpus</div>
-              <div className="mt-1 text-2xl font-bold text-slate-100">
-                {summary.total_reports}{" "}
-                <span className="text-xs font-normal text-slate-400">
-                  / {summary.corpus_size} corpus
-                </span>
-              </div>
+            <h2 className="text-base font-bold text-[#193452]">FYP Novelty Checker</h2>
+            <p className="text-xs leading-relaxed text-[#738196]">
+              Submit your title, abstract, problem statement, objectives, and methodology to receive
+              an explainable novelty breakdown against accessible records.
+            </p>
+            <div className="inline-flex items-center gap-1 text-xs font-semibold text-[#376DB2] pt-1">
+              Open checker <IconArrowRight className="h-3.5 w-3.5" />
             </div>
           </div>
+        </Link>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <ScoreBadge
-              label="Avg Novelty Score"
-              value={summary.average_novelty_score}
-              tone={getNoveltyTone(summary.average_novelty_score)}
-            />
-            <ScoreBadge
-              label="Avg Duplication Overlap"
-              value={summary.average_duplication_score}
-              tone={getDuplicationTone(summary.average_duplication_score)}
-            />
-            <ScoreBadge
-              label="Avg Academic Clarity"
-              value={summary.average_clarity_score}
-              tone={getNoveltyTone(summary.average_clarity_score)}
-            />
+        <Link
+          to="/duplication-detector"
+          className="iq-card-hover p-5 flex items-start justify-between gap-4 border-[#C4E7E2]"
+        >
+          <div className="space-y-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F5F3] text-[#268B80]">
+              <IconCopyCheck className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#193452]">Research Duplication Detector</h2>
+            <p className="text-xs leading-relaxed text-[#738196]">
+              Assess a research idea against departmental and scholarly records, or upload PDF, DOCX,
+              and TXT documents for section and similarity evidence.
+            </p>
+            <div className="inline-flex items-center gap-1 text-xs font-semibold text-[#268B80] pt-1">
+              Open detector <IconArrowRight className="h-3.5 w-3.5" />
+            </div>
+          </div>
+        </Link>
+      </div>
+
+      {/* Main Content Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Recent FYPs & Latest Novelty Assessments */}
+        <section className="iq-card p-5 lg:col-span-7 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#193452]">Latest Novelty Assessments</h2>
+              <p className="text-xs text-[#738196]">Persisted directly from your FYP proposals.</p>
+            </div>
+            <Link to="/projects" className="text-xs font-semibold text-[#376DB2] hover:underline">
+              View all
+            </Link>
           </div>
 
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-white">Recent Research Projects</h2>
-              <Link to="/projects" className="text-xs font-semibold text-blue-400 hover:text-blue-300">
-                View all &rarr;
+          {loading ? (
+            <div className="py-8 text-center text-sm text-[#738196]">Loading projects...</div>
+          ) : !summary?.recent_projects?.length ? (
+            <div className="rounded-xl border border-dashed border-[#D4E2F3] bg-[#F7F9FC] p-8 text-center space-y-3">
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-white border border-[#E4EAF1] text-[#738196]">
+                <IconFolder className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-[#193452]">No FYPs submitted yet</div>
+                <p className="mt-1 text-xs text-[#738196]">
+                  Run your first proposal through the FYP Novelty Checker to see real metrics here.
+                </p>
+              </div>
+              <Link to="/novelty-checker" className="iq-btn-primary">
+                Start Proposal Check
               </Link>
             </div>
-
-            {summary.recent_projects.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
-                No projects submitted yet.{" "}
-                <Link to="/projects" className="text-blue-400 font-semibold hover:underline">
-                  Create your first research project
-                </Link>
-                .
-              </div>
-            ) : (
-              <div className="mt-4 divide-y divide-slate-800">
-                {summary.recent_projects.map((proj) => (
-                  <Link
-                    key={proj.id}
-                    to={`/projects/${proj.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3.5 hover:bg-slate-800/40 px-2 rounded-lg transition-colors"
-                  >
-                    <div>
-                      <div className="font-semibold text-slate-100">{proj.title}</div>
-                      <div className="text-xs text-slate-400">
-                        {proj.domain} &middot; Status: {proj.status}
+          ) : (
+            <div className="space-y-3">
+              {summary.recent_projects.map((proj) => (
+                <Link
+                  key={proj.id}
+                  to={`/projects/${proj.id}`}
+                  className="block rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-4 hover:border-[#376DB2] transition-colors"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-[#193452]">{proj.title}</div>
+                      <div className="mt-0.5 text-xs text-[#738196]">
+                        {proj.domain} &middot; Updated {formatShortDate(proj.updated_at)}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 text-xs">
-                      <span className="rounded bg-slate-800 px-2.5 py-1 text-blue-300">
-                        Novelty: {proj.novelty_score ?? "—"}%
-                      </span>
-                      <span className="rounded bg-slate-800 px-2.5 py-1 text-amber-300">
-                        Overlap: {proj.duplication_score ?? "—"}%
-                      </span>
-                    </div>
-                  </Link>
+                    <StatusPill status={proj.review_status || proj.status} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <MetricBar label="Novelty" value={proj.novelty_score ?? 0} color="#268B80" />
+                    <MetricBar label="Similarity" value={proj.duplication_score ?? 0} color="#376DB2" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Right Column: Deadlines, Reports, Activity, Admin Requests */}
+        <div className="lg:col-span-5 space-y-5">
+          <section className="iq-card p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#193452]">Average Research Metrics</h2>
+            <div className="space-y-3">
+              <MetricBar label="Avg Novelty Score" value={summary?.average_novelty_score ?? 0} color="#268B80" />
+              <MetricBar label="Avg Similarity Overlap" value={summary?.average_duplication_score ?? 0} color="#D97706" />
+              <MetricBar label="Avg Academic Clarity" value={summary?.average_clarity_score ?? 0} color="#376DB2" />
+            </div>
+            <div className="pt-2 border-t border-[#E4EAF1] flex items-center justify-between text-xs text-[#738196]">
+              <span>Reference corpus records</span>
+              <span className="font-semibold text-[#193452]">{summary?.corpus_size ?? 0}</span>
+            </div>
+          </section>
+
+          <section className="iq-card p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#193452]">Recent Reports</h2>
+              <Link to="/reports" className="text-xs font-semibold text-[#376DB2] hover:underline">
+                Open reports
+              </Link>
+            </div>
+            {!summary?.recent_reports?.length ? (
+              <p className="text-xs text-[#738196]">No generated reports yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {summary.recent_reports.map((rep) => (
+                  <li key={rep.id} className="flex items-center gap-2.5 text-xs">
+                    <IconFileText className="h-4 w-4 text-[#376DB2] shrink-0" />
+                    <span className="truncate font-medium text-[#243247] flex-1">{rep.title}</span>
+                    <span className="text-[#738196] shrink-0">{formatShortDate(rep.created_at)}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </section>
-        </>
-      ) : null}
+
+          <section className="iq-card p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#193452]">Upcoming Deadlines</h2>
+            {!summary?.upcoming_deadlines?.length ? (
+              <p className="text-xs text-[#738196]">No deadlines set on your FYPs yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {summary.upcoming_deadlines.map((item) => (
+                  <li key={item.project_id} className="flex items-center justify-between gap-2 text-xs">
+                    <Link to={`/projects/${item.project_id}`} className="truncate font-medium text-[#193452] hover:text-[#376DB2]">
+                      {item.title}
+                    </Link>
+                    <span className="iq-badge bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] shrink-0">
+                      {item.deadline}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Compact link to friend-contributed invoice & supervisor request flows */}
+          <div className="grid grid-cols-2 gap-3">
+            <Link to="/supervisor-requests" className="iq-card-hover p-3.5 text-xs space-y-1">
+              <IconUserCheck className="h-4 w-4 text-[#268B80]" />
+              <div className="font-semibold text-[#193452]">Supervisor Requests</div>
+              <div className="text-[#738196]">{summary?.pending_supervisor_requests ?? 0} pending</div>
+            </Link>
+            <Link to="/invoices" className="iq-card-hover p-3.5 text-xs space-y-1">
+              <IconReceipt className="h-4 w-4 text-[#376DB2]" />
+              <div className="font-semibold text-[#193452]">Student Invoices</div>
+              <div className="text-[#738196]">{summary?.pending_invoices ?? 0} pending</div>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Activities */}
+      {summary?.recent_activities?.length > 0 && (
+        <section className="iq-card p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#193452]">Recent Activity</h2>
+          <div className="divide-y divide-[#E4EAF1]">
+            {summary.recent_activities.map((act) => (
+              <div key={act.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-semibold text-[#193452]">{act.title}</span>
+                  <span className="text-[#738196]"> — {act.message}</span>
+                </div>
+                <span className="text-[#9AA6B8] shrink-0">{formatShortDate(act.created_at)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

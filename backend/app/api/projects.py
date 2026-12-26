@@ -6,9 +6,9 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_effective_roles
 from app.database.session import get_db
-from app.models.research import Project, User
+from app.models.research import Notification, Project, ProjectRevision, User
 from app.schemas.research import ProjectCreate, ProjectOut, ProjectUpdate
 from app.services.corpus_helper import run_full_project_analysis, serialize_project
 
@@ -21,6 +21,22 @@ def _get_owned_project(db: Session, project_id: int, user_id: str) -> Project:
     if proj is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
     return proj
+
+
+def _get_readable_project(db: Session, project_id: int, current_user: User) -> Project:
+    proj = db.query(Project).filter(Project.id == project_id).first()
+    if proj is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+    if proj.user_id == current_user.id:
+        return proj
+    roles = get_effective_roles(current_user)
+    if roles & {"coordinator", "hod", "administrator"}:
+        return proj
+    if proj.supervisor_id == current_user.id or proj.co_supervisor_id == current_user.id:
+        return proj
+    if proj.is_public_repository:
+        return proj
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
 
 
 @router.get("", response_model=List[ProjectOut])
@@ -49,11 +65,20 @@ def create_project(
         user_id=current_user.id,
         title=payload.title.strip(),
         domain=payload.domain.strip(),
+        department=payload.department.strip() if payload.department else current_user.department,
+        academic_year=payload.academic_year.strip() if payload.academic_year else "2026",
         abstract=payload.abstract.strip(),
         problem_statement=payload.problem_statement.strip(),
+        objectives=payload.objectives.strip() if payload.objectives else None,
+        proposed_solution=payload.proposed_solution.strip() if payload.proposed_solution else None,
         methodology=payload.methodology.strip() if payload.methodology else None,
+        limitations=payload.limitations.strip() if payload.limitations else None,
         keywords=payload.keywords.strip() if payload.keywords else None,
+        deadline=payload.deadline.strip() if payload.deadline else None,
         status="submitted",
+        review_status="pending",
+        progress_percent=10,
+        version=1,
     )
     db.add(proj)
     db.commit()
@@ -69,15 +94,42 @@ def create_project(
         methodology=proj.methodology,
         keywords=proj.keywords,
         exclude_project_id=proj.id,
+        objectives=proj.objectives,
+        proposed_solution=proj.proposed_solution,
     )
     proj.duplication_score = analysis["duplication"]["duplication_score"]
     proj.novelty_score = analysis["novelty"]["novelty_score"]
     proj.clarity_score = analysis["quality"]["clarity_score"]
     proj.analysis_summary = json.dumps(analysis)
     proj.status = "analyzed"
+
+    db.add(
+        ProjectRevision(
+            project_id=proj.id,
+            version=1,
+            title=proj.title,
+            abstract=proj.abstract,
+            problem_statement=proj.problem_statement,
+            objectives=proj.objectives,
+            proposed_solution=proj.proposed_solution,
+            methodology=proj.methodology,
+            novelty_score=proj.novelty_score,
+            duplication_score=proj.duplication_score,
+            change_note="Initial proposal submission",
+        )
+    )
+    db.add(
+        Notification(
+            user_id=current_user.id,
+            title="Proposal analyzed",
+            message=f"“{proj.title}” completed AI novelty and duplication analysis.",
+            category="proposal",
+            link=f"/projects/{proj.id}",
+        )
+    )
     db.commit()
     db.refresh(proj)
-    return serialize_project(proj)
+    return serialize_project(proj, owner_name=current_user.full_name)
 
 
 @router.get("/{project_id}", response_model=ProjectOut)
@@ -86,9 +138,10 @@ def get_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
-    """Fetch a single project owned by the current researcher."""
-    proj = _get_owned_project(db, project_id, current_user.id)
-    return serialize_project(proj)
+    """Fetch a single project owned by the caller or authorized for their faculty role."""
+    proj = _get_readable_project(db, project_id, current_user)
+    owner = db.get(User, proj.user_id)
+    return serialize_project(proj, owner_name=owner.full_name if owner else None)
 
 
 @router.put("/{project_id}", response_model=ProjectOut)
@@ -98,20 +151,39 @@ def update_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
-    """Update project fields."""
+    """Update project fields and record a revision snapshot."""
     proj = _get_owned_project(db, project_id, current_user.id)
     updates = payload.model_dump(exclude_unset=True)
+    change_note = updates.pop("change_note", None) or "Proposal updated"
+    content_fields = {"title", "domain", "abstract", "problem_statement", "objectives", "proposed_solution", "methodology", "keywords", "limitations"}
+    content_changed = bool(content_fields & set(updates.keys()))
     for field, value in updates.items():
         setattr(proj, field, value.strip() if isinstance(value, str) else value)
-    if updates:
+    if content_changed:
         proj.analysis_summary = None
         proj.duplication_score = None
         proj.novelty_score = None
         proj.clarity_score = None
         proj.status = "submitted"
+        proj.version = (proj.version or 1) + 1
+        db.add(
+            ProjectRevision(
+                project_id=proj.id,
+                version=proj.version,
+                title=proj.title,
+                abstract=proj.abstract,
+                problem_statement=proj.problem_statement,
+                objectives=proj.objectives,
+                proposed_solution=proj.proposed_solution,
+                methodology=proj.methodology,
+                novelty_score=None,
+                duplication_score=None,
+                change_note=change_note,
+            )
+        )
     db.commit()
     db.refresh(proj)
-    return serialize_project(proj)
+    return serialize_project(proj, owner_name=current_user.full_name)
 
 
 @router.post("/{project_id}/analyze", response_model=ProjectOut)
@@ -132,6 +204,8 @@ def reanalyze_project(
         methodology=proj.methodology,
         keywords=proj.keywords,
         exclude_project_id=proj.id,
+        objectives=proj.objectives,
+        proposed_solution=proj.proposed_solution,
     )
     proj.duplication_score = analysis["duplication"]["duplication_score"]
     proj.novelty_score = analysis["novelty"]["novelty_score"]
@@ -140,7 +214,7 @@ def reanalyze_project(
     proj.status = "analyzed"
     db.commit()
     db.refresh(proj)
-    return serialize_project(proj)
+    return serialize_project(proj, owner_name=current_user.full_name)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

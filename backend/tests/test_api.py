@@ -439,3 +439,48 @@ def test_role_guard_batch_import_and_novelty_classification(client: TestClient):
     novelty = quick.json()["novelty"]
     assert "classification" in novelty
     assert "classification_thresholds" in novelty
+
+
+def test_health_and_duplicate_import_across_users(client: TestClient):
+    student = _register_and_headers(client, "corpus-a@edu.org", "Corpus Student")
+    second_student = _register_and_headers(client, "corpus-b@edu.org", "Second Corpus Student")
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert "corpus_records" in health.json()
+
+    payload = {
+        "title": "Cross-User Imported Record",
+        "abstract": "A record imported once for repository-wide comparison.",
+        "authors": ["Corpus Author"],
+        "publication": "Corpus Conference",
+        "year": 2026,
+        "source": "dblp",
+        "external_id": "dblp/cross-user-2026",
+        "url": "https://example.org/cross-user",
+    }
+    first = client.post(
+        "/api/v1/papers/external/import",
+        headers=student,
+        json=payload,
+    )
+    assert first.status_code == 201, first.text
+
+    second = client.post(
+        "/api/v1/papers/external/import",
+        headers=second_student,
+        json=payload,
+    )
+    assert second.status_code == 409
+
+
+def test_four_proposed_feedback_aspects_are_detected():
+    from app.services.sentiment_engine import analyze_student_feedback
+
+    result = analyze_student_feedback(
+        "My supervisor is unavailable and unclear topic guidance has created difficult workload and lab facilities are poor."
+    )
+    assert "Supervisor availability" in result["aspects"]
+    assert "Topic clarity" in result["aspects"]
+    assert "Workload" in result["aspects"]
+    assert "Facilities" in result["aspects"]

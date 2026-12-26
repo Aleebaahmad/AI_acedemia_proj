@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     SEMANTIC_MODEL: str = "sentence-transformers/all-mpnet-base-v2"
     NEGATIVE_TREND_MIN_COUNT: int = 3
     NEGATIVE_TREND_RATIO: float = 0.60
+    FEEDBACK_MIN_AGGREGATION: int = 3
+    ALERT_WINDOW_DAYS: int = 30
     REDIS_URL: str = ""
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     SEMANTIC_SCHOLAR_API_KEY: str = ""

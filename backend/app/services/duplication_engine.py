@@ -94,7 +94,7 @@ def analyze_duplication(
     target_title: str,
     target_text: str,
     corpus_items: List[Dict[str, Any]],
-    top_k: int = 5,
+    top_k: int = 10,
 ) -> Dict[str, Any]:
     """Compare target text against real database/dataset corpus using TF-IDF cosine similarity."""
     cleaned_target = normalize_text(f"{target_title} {target_text}")

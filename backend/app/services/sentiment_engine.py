@@ -34,6 +34,10 @@ NEGATIVE_TERMS = {
     "muskil", "pareshaan", "naraaz", "nhi", "nahin",
 }
 ASPECT_TERMS = {
+    "Supervisor availability": {"supervisor", "supervision", "availability", "ustad", "teacher", "instructor", "sir", "mam", "helpful"},
+    "Topic clarity": {"topic", "subject", "scope", "clear", "unclear", "confusing", "nazariya", "clarity"},
+    "Workload": {"workload", "assignment", "assignments", "deadline", "deadlines", "pressure", "busy", "difficult", "muskil"},
+    "Facilities": {"lab", "library", "campus", "facility", "facilities", "internet", "computer", "laboratory"},
     "Teaching quality": {"teaching", "lecture", "lectures", "lesson", "taught", "parhai", "parhaya"},
     "Course content": {"content", "curriculum", "course", "syllabus", "module", "nazariya"},
     "Instructor performance": {"instructor", "teacher", "professor", "faculty", "ustad", "sir", "mam"},

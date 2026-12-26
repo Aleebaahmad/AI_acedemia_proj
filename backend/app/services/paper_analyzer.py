@@ -1,7 +1,9 @@
-"""Research paper file extraction (PDF/TXT/MD), section detection, and similarity check."""
+"""Research paper file extraction (PDF/DOCX/TXT/MD), section detection, and similarity check."""
 
 import io
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from typing import Any, Dict, List
 
 from fastapi import HTTPException, status
@@ -53,6 +55,35 @@ def extract_document_text(filename: str, content: bytes) -> Dict[str, Any]:
                 detail="Unable to parse PDF text. The file may be encrypted or contain no extractable text.",
             )
 
+    if lower_name.endswith(".docx"):
+        try:
+            try:
+                import docx  # type: ignore
+                document = docx.Document(io.BytesIO(content))
+                paragraphs = [p.text.strip() for p in document.paragraphs if p.text.strip()]
+                text = "\n\n".join(paragraphs)
+            except ImportError:
+                with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                    if "word/document.xml" not in archive.namelist():
+                        raise ValueError("Missing word/document.xml")
+                    xml_bytes = archive.read("word/document.xml")
+                root = ET.fromstring(xml_bytes)
+                ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                paragraphs = []
+                for p in root.findall(".//w:p", ns):
+                    runs = [t.text for t in p.findall(".//w:t", ns) if t.text]
+                    line = "".join(runs).strip()
+                    if line:
+                        paragraphs.append(line)
+                text = "\n\n".join(paragraphs)
+            approx_pages = max(1, (len(text.split()) + 449) // 450)
+            return {"file_type": "docx", "page_count": approx_pages, "text": text}
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Unable to parse DOCX file. Please upload a valid Word (.docx) document.",
+            )
+
     if lower_name.endswith(".txt") or lower_name.endswith(".md"):
         try:
             text = content.decode("utf-8")
@@ -64,7 +95,7 @@ def extract_document_text(filename: str, content: bytes) -> Dict[str, Any]:
 
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Unsupported file type. Supported formats: .pdf, .txt, .md",
+        detail="Unsupported file type. Supported formats: .pdf, .docx, .txt, .md",
     )
 
 
@@ -107,6 +138,22 @@ def analyze_paper_document(
         name for name, _ in SECTION_PATTERNS if name not in detected_sections
     ]
 
+    shared_all = {
+        term
+        for match in duplication["matches"]
+        for term in (match.get("shared_terms") or [])
+    }
+    distinctive_keywords = [kw for kw in top_keywords if kw not in shared_all][:8]
+    overlap_evidence = [
+        {
+            "title": match.get("title"),
+            "source": match.get("source"),
+            "similarity_percent": match.get("similarity_percent"),
+            "shared_terms": match.get("shared_terms") or [],
+        }
+        for match in duplication["matches"][:5]
+    ]
+
     return {
         "file_type": extracted["file_type"],
         "page_count": extracted["page_count"],
@@ -125,5 +172,14 @@ def analyze_paper_document(
             "corpus_compared_count": duplication["compared_count"],
             "duplication_note": duplication["note"],
             "missing_sections": missing_sections,
+            "overlap_evidence": overlap_evidence,
+            "distinctive_contributions": distinctive_keywords,
+            "preview_excerpt": text[:600] + ("..." if len(text) > 600 else ""),
+            "ai_writing_assessment": {
+                "available": False,
+                "status": "not_configured",
+                "message": "A validated AI-authorship classifier is not configured in this environment. Stylistic clarity and lexical metrics are provided instead.",
+                "disclaimer": "Similarity scores measure text overlap, not proof of plagiarism. No AI-writing score is used to adjudicate authorship.",
+            },
         },
     }

@@ -12,16 +12,16 @@ function roleLabel(type) {
 }
 
 const TYPE_TONES = {
-  invoice: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-  fyp_supervisor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
-  research_supervisor: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+  invoice: "bg-[#EEF4FB] text-[#193452] border-[#D4E2F3]",
+  fyp_supervisor: "bg-[#E8F5F3] text-[#19635B] border-[#C4E7E2]",
+  research_supervisor: "bg-[#F1F5FA] text-[#376DB2] border-[#CBD7E6]",
 };
 
 function statusTone(status) {
-  if (status === "Approved") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-  if (status === "Rejected") return "bg-rose-500/15 text-rose-300 border-rose-500/30";
-  if (status === "Pending at Instructor") return "bg-blue-500/15 text-blue-300 border-blue-500/30";
-  return "bg-amber-500/15 text-amber-300 border-amber-500/30";
+  if (status === "Approved") return "bg-[#ECFDF5] text-[#166534] border-[#C6EBD9]";
+  if (status === "Rejected") return "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]";
+  if (status === "Pending at Instructor") return "bg-[#EEF4FB] text-[#2C5A96] border-[#D4E2F3]";
+  return "bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]";
 }
 
 function formatDate(value) {
@@ -141,10 +141,10 @@ export default function ApprovalsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">
+        <h1 className="text-2xl font-bold text-[#193452]">
           {isHod ? "HOD Approval Requests" : isInstructor ? "Instructor Approval Requests" : "Approval Requests"}
         </h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-[#738196]">
           {isHod
             ? "Requests addressed to you as HOD and waiting for your approval: Student Invoice, FYP supervisor, and Research supervisor requests."
             : isInstructor
@@ -154,28 +154,28 @@ export default function ApprovalsPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
+        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B]">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+        <div className="rounded-xl border border-[#C6EBD9] bg-[#ECFDF5] p-4 text-sm text-[#166534]">
           {success}
         </div>
       )}
 
       {!allowed ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">
+        <div className="rounded-xl border border-[#E4EAF1] bg-white p-5 text-sm text-[#738196]">
           Sign in with an HOD or instructor account to manage approval requests.
         </div>
       ) : (
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-          <h2 className="text-base font-semibold text-white">Waiting for me</h2>
+        <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
+          <h2 className="text-base font-semibold text-[#193452]">Waiting for me</h2>
           {loading ? (
-            <p className="mt-4 text-sm text-slate-400">Loading requests...</p>
+            <p className="mt-4 text-sm text-[#738196]">Loading requests...</p>
           ) : items.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
+            <div className="mt-4 rounded-lg border border-dashed border-[#CBD7E6] p-6 text-center text-sm text-[#738196]">
               No requests are waiting for you.
             </div>
           ) : (
@@ -191,47 +191,47 @@ export default function ApprovalsPage() {
                 const instructorLabel =
                   item.request_type === "invoice" ? "Instructor" : "Supervisor";
                 return (
-                  <div key={key} className="rounded-lg border border-slate-800 bg-slate-950 p-4">
+                  <div key={key} className="rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`inline-block rounded border px-2 py-0.5 text-[11px] font-medium ${
                               TYPE_TONES[item.request_type] ||
-                              "bg-slate-800 text-slate-300 border-slate-700"
+                              "bg-[#F1F5FA] text-[#243247] border-[#CBD7E6]"
                             }`}
                           >
                             {item.type_label}
                           </span>
-                          <span className="text-xs text-slate-400">
+                          <span className="text-xs text-[#738196]">
                             Route: {item.route_label}
                           </span>
                         </div>
                         {item.file_name && (
-                          <div className="font-medium text-slate-100 break-all">{item.file_name}</div>
+                          <div className="font-medium text-[#193452] break-all">{item.file_name}</div>
                         )}
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-[#738196]">
                           Student: {item.student_name || "—"}
                           {item.student_email ? ` (${item.student_email})` : ""}
                         </div>
                         {item.hod_name && (
-                          <div className="text-xs text-slate-400">HOD: {item.hod_name}</div>
+                          <div className="text-xs text-[#738196]">HOD: {item.hod_name}</div>
                         )}
                         {item.instructor_name && (
-                          <div className="text-xs text-slate-400">
+                          <div className="text-xs text-[#738196]">
                             {instructorLabel}: {item.instructor_name}
                             {item.instructor_type ? ` (${roleLabel(item.instructor_type)})` : ""}
                           </div>
                         )}
                         {item.co_supervisor_name && (
-                          <div className="text-xs text-slate-400">
+                          <div className="text-xs text-[#738196]">
                             Co-supervisor: {item.co_supervisor_name}
                             {item.co_supervisor_type
                               ? ` (${roleLabel(item.co_supervisor_type)})`
                               : ""}
                           </div>
                         )}
-                        <div className="text-xs text-slate-300">
+                        <div className="text-xs text-[#243247]">
                           Student message: {item.message || "—"}
                         </div>
                       </div>
@@ -245,12 +245,12 @@ export default function ApprovalsPage() {
                     </div>
 
                     {item.rejection_note && (
-                      <div className="mt-2 text-xs text-rose-300">
+                      <div className="mt-2 text-xs text-[#991B1B]">
                         Rejection note: {item.rejection_note}
                       </div>
                     )}
 
-                    <div className="mt-2 text-xs text-slate-500">
+                    <div className="mt-2 text-xs text-[#738196]">
                       Submitted: {formatDate(item.created_at)}
                     </div>
 
@@ -259,7 +259,7 @@ export default function ApprovalsPage() {
                         type="button"
                         onClick={() => handleApprove(item)}
                         disabled={isBusy}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 transition-colors"
+                        className="rounded-lg bg-[#268B80] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1F766D] disabled:opacity-60 transition-colors"
                       >
                         {isBusy ? "Please wait..." : approveLabel}
                       </button>
@@ -271,7 +271,7 @@ export default function ApprovalsPage() {
                           setError("");
                         }}
                         disabled={isBusy}
-                        className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition-colors"
+                        className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#991B1B]/20 disabled:opacity-60 transition-colors"
                       >
                         {isRejectOpen ? "Cancel Reject" : "Reject"}
                       </button>
@@ -279,7 +279,7 @@ export default function ApprovalsPage() {
                         type="button"
                         onClick={() => handleResend(item)}
                         disabled={isBusy}
-                        className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60 transition-colors"
+                        className="rounded-lg border border-[#CBD7E6] bg-white px-3 py-1.5 text-xs font-semibold text-[#243247] hover:bg-[#F1F5FA] disabled:opacity-60 transition-colors"
                       >
                         Resend email
                       </button>
@@ -288,7 +288,7 @@ export default function ApprovalsPage() {
                           type="button"
                           onClick={() => handleDownload(item)}
                           disabled={isBusy}
-                          className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300 hover:bg-blue-500/20 disabled:opacity-60 transition-colors"
+                          className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-[#2C5A96] hover:bg-[#2C5A96]/20 disabled:opacity-60 transition-colors"
                         >
                           Download file
                         </button>
@@ -296,10 +296,10 @@ export default function ApprovalsPage() {
                     </div>
 
                     {isRejectOpen && (
-                      <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
+                      <div className="mt-3 space-y-2 rounded-lg border border-[#E4EAF1] bg-white p-3">
                         <label
                           htmlFor={`reject-note-${key}`}
-                          className="block text-xs font-semibold text-slate-300"
+                          className="block text-xs font-semibold text-[#243247]"
                         >
                           Rejection note (required)
                         </label>
@@ -310,13 +310,13 @@ export default function ApprovalsPage() {
                           value={rejectNote}
                           onChange={(event) => setRejectNote(event.target.value)}
                           placeholder="Write a short reason for the rejection"
-                          className="block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
+                          className="block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
                         />
                         <button
                           type="button"
                           onClick={() => handleReject(item)}
                           disabled={isBusy}
-                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-60 transition-colors"
+                          className="rounded-lg bg-[#B91C1C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#991B1B] disabled:opacity-60 transition-colors"
                         >
                           {isBusy ? "Please wait..." : "Confirm Reject"}
                         </button>

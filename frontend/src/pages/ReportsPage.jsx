@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { getStoredToken, projectsApi, reportsApi } from "../services/api";
 import { DeleteConfirmationModal } from "../components/Modal";
 import { ErrorNotification, SuccessNotification } from "../components/Notifications";
+import { IconFileText } from "../components/Icons";
+import { downloadWithAuth, projectsApi, reportsApi } from "../services/api";
 
 export default function ReportsPage() {
   const [reports, setReports] = useState([]);
@@ -17,15 +18,10 @@ export default function ReportsPage() {
 
   useEffect(() => {
     Promise.all([reportsApi.list(), projectsApi.list()])
-      .then(([reportList, projectList]) => {
-        setReports(reportList);
-        setProjects(projectList);
-        if (projectList.length > 0) {
-          setSelectedProjectId(String(projectList[0].id));
-        }
-        if (reportList.length > 0) {
-          setActiveReport(reportList[0]);
-        }
+      .then(([repList, projList]) => {
+        setReports(repList);
+        setProjects(projList);
+        if (repList.length > 0) setActiveReport(repList[0]);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -36,10 +32,13 @@ export default function ReportsPage() {
     if (!selectedProjectId) return;
     setGenerating(true);
     setError("");
+    setSuccess("");
     try {
       const created = await reportsApi.generate(selectedProjectId);
       setReports((prev) => [created, ...prev]);
       setActiveReport(created);
+      setSelectedProjectId("");
+      setSuccess("Structured evaluation report generated.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -49,21 +48,12 @@ export default function ReportsPage() {
 
   const handleDownload = async (report) => {
     try {
-      const token = getStoredToken();
-      const res = await fetch(reportsApi.downloadUrl(report.id), {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) {
-        throw new Error("Failed to download report.");
-      }
-      const blob = await res.blob();
+      const blob = await downloadWithAuth(`/api/v1/reports/${report.id}/download`);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `academia-iq-report-${report.id}.md`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `academia-iq-report-${report.id}.md`;
+      a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
       setError(err.message);
@@ -73,16 +63,11 @@ export default function ReportsPage() {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
-    setError("");
-    setSuccess("");
     try {
       await reportsApi.remove(deleteTarget.id);
-      const remaining = reports.filter((r) => r.id !== deleteTarget.id);
-      setReports(remaining);
-      if (activeReport?.id === deleteTarget.id) {
-        setActiveReport(remaining[0] || null);
-      }
-      setSuccess(`“${deleteTarget.title}” was deleted successfully.`);
+      setReports((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+      if (activeReport?.id === deleteTarget.id) setActiveReport(null);
+      setSuccess("Report deleted.");
       setDeleteTarget(null);
     } catch (err) {
       setError(err.message);
@@ -94,131 +79,111 @@ export default function ReportsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Automated Research Reports</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Generate structured Markdown evaluation reports combining novelty, duplication, paper
-          analysis, and recorded feedback.
+        <h1 className="text-2xl font-bold tracking-tight text-[#193452]">My Reports</h1>
+        <p className="mt-1 text-sm text-[#738196]">
+          Generate, inspect, and download structured Markdown evaluation reports grounded in your real project analyses.
         </p>
       </div>
 
       {error && <ErrorNotification message={error} onClose={() => setError("")} />}
       {success && <SuccessNotification message={success} onClose={() => setSuccess("")} />}
 
-      <form
-        onSubmit={handleGenerate}
-        className="rounded-xl border border-slate-800 bg-slate-900 p-5 flex flex-wrap items-end gap-4"
-      >
+      <form onSubmit={handleGenerate} className="iq-card p-5 flex flex-wrap items-end gap-3">
         <div className="flex-1 min-w-[220px]">
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Select Research Project
-          </label>
+          <label className="iq-label" htmlFor="rep-proj">Select FYP Proposal</label>
           <select
+            id="rep-proj"
+            required
+            className="iq-input"
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
           >
-            {projects.length === 0 ? (
-              <option value="">No projects available yet</option>
-            ) : (
-              projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))
-            )}
+            <option value="">Choose a proposal...</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.title}</option>
+            ))}
           </select>
         </div>
-
-        <button
-          type="submit"
-          disabled={generating || !selectedProjectId}
-          className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
-        >
+        <button type="submit" disabled={generating || !selectedProjectId} className="iq-btn-primary">
           {generating ? "Generating..." : "Generate Report"}
         </button>
       </form>
 
       {loading ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-          Loading reports...
-        </div>
-      ) : reports.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/50 p-8 text-center text-sm text-slate-400">
-          No reports generated yet. Select a project above and click &ldquo;Generate Report&rdquo;.
-        </div>
+        <div className="iq-card p-8 text-center text-sm text-[#738196]">Loading reports...</div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="space-y-2.5">
-            {reports.map((report) => (
-              <div
-                key={report.id}
-                onClick={() => setActiveReport(report)}
-                className={`rounded-xl border p-4 cursor-pointer transition-colors ${
-                  activeReport?.id === report.id
-                    ? "border-blue-500/50 bg-blue-500/10"
-                    : "border-slate-800 bg-slate-900 hover:bg-slate-800/60"
-                }`}
-              >
-                <div className="font-semibold text-sm text-white">{report.title}</div>
-                <div className="mt-1 text-xs text-slate-400">
-                  Created: {new Date(report.created_at).toLocaleString()}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <section className="iq-card lg:col-span-4 divide-y divide-[#E4EAF1] overflow-hidden">
+            <div className="px-4 py-3 bg-[#F7F9FC] text-xs font-semibold uppercase tracking-wider text-[#738196]">
+              Saved Reports ({reports.length})
+            </div>
+            {reports.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#738196]">No reports generated yet.</div>
+            ) : (
+              reports.map((r) => (
+                <div
+                  key={r.id}
+                  className={`p-4 cursor-pointer transition-colors ${
+                    activeReport?.id === r.id ? "bg-[#EEF4FB]" : "hover:bg-[#F7F9FC]"
+                  }`}
+                  onClick={() => setActiveReport(r)}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <IconFileText className="h-4 w-4 text-[#376DB2] shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-[#193452] truncate">{r.title}</div>
+                      <div className="text-[11px] text-[#738196] mt-0.5">
+                        {new Date(r.created_at).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDownload(report);
-                    }}
-                    className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 cursor-pointer"
-                  >
-                    Download .md
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteTarget(report);
-                    }}
-                    className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))
+            )}
+          </section>
 
-          <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900 p-5">
-            {activeReport ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                  <h2 className="text-base font-semibold text-white">{activeReport.title}</h2>
-                  <button
-                    type="button"
-                    onClick={() => handleDownload(activeReport)}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
-                  >
-                    Export Markdown
-                  </button>
+          <section className="iq-card lg:col-span-8 p-5 sm:p-6 space-y-4">
+            {!activeReport ? (
+              <div className="py-12 text-center text-sm text-[#738196]">
+                Select a report from the left panel to preview or download it.
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4EAF1] pb-4">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-[#193452] truncate">{activeReport.title}</h2>
+                    <p className="text-xs text-[#738196] mt-0.5">Generated {new Date(activeReport.created_at).toLocaleString()}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => handleDownload(activeReport)} className="iq-btn-primary text-xs py-2 px-3.5">
+                      Download .md
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(activeReport)}
+                      className="rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-red-100 cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
-                <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm text-slate-200 leading-relaxed bg-slate-950/70 rounded-lg border border-slate-800 p-4 overflow-x-auto">
+                <pre className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-4 text-xs leading-relaxed text-[#243247] whitespace-pre-wrap overflow-x-auto font-sans">
                   {activeReport.report_markdown}
                 </pre>
-              </div>
-            ) : null}
-          </div>
+              </>
+            )}
+          </section>
         </div>
       )}
 
       <DeleteConfirmationModal
         open={Boolean(deleteTarget)}
-        itemType="Generated Report"
         itemName={deleteTarget?.title}
-        impactText="The saved report content and download record will be permanently removed. The source project and related analysis remain unchanged."
+        itemType="Report"
+        impactText="This removes the generated report permanently."
         loading={deleting}
-        onCancel={() => !deleting && setDeleteTarget(null)}
         onConfirm={handleDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

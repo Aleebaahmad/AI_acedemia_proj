@@ -25,10 +25,10 @@ function roleLabel(type) {
 }
 
 function statusTone(status) {
-  if (status === "Approved") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-  if (status === "Rejected") return "bg-rose-500/15 text-rose-300 border-rose-500/30";
-  if (status === "Pending at Instructor") return "bg-blue-500/15 text-blue-300 border-blue-500/30";
-  return "bg-amber-500/15 text-amber-300 border-amber-500/30";
+  if (status === "Approved") return "bg-[#ECFDF5] text-[#166534] border-[#C6EBD9]";
+  if (status === "Rejected") return "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]";
+  if (status === "Pending at Instructor") return "bg-[#EEF4FB] text-[#2C5A96] border-[#D4E2F3]";
+  return "bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]";
 }
 
 function formatDate(value) {
@@ -163,49 +163,49 @@ export default function SupervisorRequestsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Supervisor Requests</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <h1 className="text-2xl font-bold text-[#193452]">Supervisor Requests</h1>
+        <p className="mt-1 text-sm text-[#738196]">
           Choose a supervisor for your FYP or Research project, pick a co-supervisor if needed, and
           track your requests.
         </p>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
+        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B]">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+        <div className="rounded-xl border border-[#C6EBD9] bg-[#ECFDF5] p-4 text-sm text-[#166534]">
           {success}
         </div>
       )}
 
       {!isStudent ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">
+        <div className="rounded-xl border border-[#E4EAF1] bg-white p-5 text-sm text-[#738196]">
           This page is for student accounts. HOD and instructor accounts can open Approval Requests
           from the sidebar.
         </div>
       ) : (
         <>
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-white">Faculty List</h2>
-                <p className="mt-1 text-xs text-slate-400">
+                <h2 className="text-base font-semibold text-[#193452]">Faculty List</h2>
+                <p className="mt-1 text-xs text-[#738196]">
                   Supervisor / Co-supervisor can be picked as either role. Co-supervisor can only
                   be picked as Co-supervisor.
                 </p>
               </div>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-[#738196]">
                 {filteredFaculty.length} of {instructors.length} faculty
               </span>
             </div>
 
             <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="faculty-search" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="faculty-search" className="block text-xs font-semibold text-[#243247]">
                   Search by name
                 </label>
                 <input
@@ -214,18 +214,18 @@ export default function SupervisorRequestsPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="e.g., Dr. Ali"
-                  className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
+                  className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
                 />
               </div>
               <div>
-                <label htmlFor="faculty-role" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="faculty-role" className="block text-xs font-semibold text-[#243247]">
                   Filter by role
                 </label>
                 <select
                   id="faculty-role"
                   value={roleFilter}
                   onChange={(event) => setRoleFilter(event.target.value)}
-                  className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                  className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
                 >
                   <option value="all">All roles</option>
                   <option value="supervisor">Supervisor</option>
@@ -233,7 +233,7 @@ export default function SupervisorRequestsPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="faculty-area" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="faculty-area" className="block text-xs font-semibold text-[#243247]">
                   Filter by area keyword
                 </label>
                 <input
@@ -242,44 +242,44 @@ export default function SupervisorRequestsPage() {
                   value={areaFilter}
                   onChange={(event) => setAreaFilter(event.target.value)}
                   placeholder="e.g., NLP, cyber security"
-                  className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
+                  className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
                 />
               </div>
             </div>
 
             {loading ? (
-              <p className="mt-4 text-sm text-slate-400">Loading faculty...</p>
+              <p className="mt-4 text-sm text-[#738196]">Loading faculty...</p>
             ) : filteredFaculty.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
+              <div className="mt-4 rounded-lg border border-dashed border-[#CBD7E6] p-6 text-center text-sm text-[#738196]">
                 No faculty match these filters.
               </div>
             ) : (
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-800 text-xs uppercase tracking-wide text-slate-400">
+                    <tr className="border-b border-[#E4EAF1] text-xs uppercase tracking-wide text-[#738196]">
                       <th className="py-2 pr-4 font-semibold">Name</th>
                       <th className="py-2 pr-4 font-semibold">Designation</th>
                       <th className="py-2 pr-4 font-semibold">Role</th>
                       <th className="py-2 font-semibold">Area of Interest</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-[#E4EAF1]">
                     {filteredFaculty.map((item) => (
                       <tr key={item.id} className="align-top">
                         <td className="py-2.5 pr-4">
-                          <div className="font-medium text-slate-100">{item.name}</div>
-                          <div className="text-xs text-slate-500">
+                          <div className="font-medium text-[#193452]">{item.name}</div>
+                          <div className="text-xs text-[#738196]">
                             {item.email ? item.email : "No email yet"}
                           </div>
                         </td>
-                        <td className="py-2.5 pr-4 text-xs text-slate-300">
+                        <td className="py-2.5 pr-4 text-xs text-[#243247]">
                           {item.designation || "—"}
                         </td>
-                        <td className="py-2.5 pr-4 text-xs text-slate-300">
+                        <td className="py-2.5 pr-4 text-xs text-[#243247]">
                           {roleLabel(item.instructor_type)}
                         </td>
-                        <td className="py-2.5 text-xs text-slate-300">
+                        <td className="py-2.5 text-xs text-[#243247]">
                           {item.area_of_interest || "—"}
                         </td>
                       </tr>
@@ -290,19 +290,19 @@ export default function SupervisorRequestsPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">New Supervisor Request</h2>
+          <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
+            <h2 className="text-base font-semibold text-[#193452]">New Supervisor Request</h2>
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="request-type" className="block text-xs font-semibold text-slate-300">
+                  <label htmlFor="request-type" className="block text-xs font-semibold text-[#243247]">
                     Request type
                   </label>
                   <select
                     id="request-type"
                     value={form.request_type}
                     onChange={(event) => setForm({ ...form, request_type: event.target.value })}
-                    className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
                   >
                     {REQUEST_TYPES.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -312,14 +312,14 @@ export default function SupervisorRequestsPage() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="request-route" className="block text-xs font-semibold text-slate-300">
+                  <label htmlFor="request-route" className="block text-xs font-semibold text-[#243247]">
                     Approval route
                   </label>
                   <select
                     id="request-route"
                     value={form.route}
                     onChange={(event) => setForm({ ...form, route: event.target.value })}
-                    className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
                   >
                     {ROUTES.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -331,7 +331,7 @@ export default function SupervisorRequestsPage() {
                 <div>
                   <label
                     htmlFor="request-supervisor"
-                    className="block text-xs font-semibold text-slate-300"
+                    className="block text-xs font-semibold text-[#243247]"
                   >
                     Supervisor
                   </label>
@@ -341,7 +341,7 @@ export default function SupervisorRequestsPage() {
                     onChange={(event) =>
                       setForm({ ...form, instructor_id: event.target.value, co_supervisor_id: "" })
                     }
-                    className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
                   >
                     <option value="">Choose a supervisor</option>
                     {supervisorOptions.map((item) => (
@@ -351,14 +351,14 @@ export default function SupervisorRequestsPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-[#738196]">
                     Only faculty with role Supervisor / Co-supervisor can be a supervisor.
                   </p>
                 </div>
                 <div>
                   <label
                     htmlFor="request-co-supervisor"
-                    className="block text-xs font-semibold text-slate-300"
+                    className="block text-xs font-semibold text-[#243247]"
                   >
                     Co-supervisor (optional)
                   </label>
@@ -368,7 +368,7 @@ export default function SupervisorRequestsPage() {
                     onChange={(event) =>
                       setForm({ ...form, co_supervisor_id: event.target.value })
                     }
-                    className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
                   >
                     <option value="">No co-supervisor</option>
                     {coSupervisorOptions.map((item) => (
@@ -380,14 +380,14 @@ export default function SupervisorRequestsPage() {
                 </div>
                 {form.route === "hod_then_instructor" && (
                   <div className="md:col-span-2">
-                    <label htmlFor="request-hod" className="block text-xs font-semibold text-slate-300">
+                    <label htmlFor="request-hod" className="block text-xs font-semibold text-[#243247]">
                       HOD
                     </label>
                     <select
                       id="request-hod"
                       value={form.hod_id}
                       onChange={(event) => setForm({ ...form, hod_id: event.target.value })}
-                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+                      className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
                     >
                       <option value="">Choose the HOD</option>
                       {hods.map((item) => (
@@ -402,13 +402,13 @@ export default function SupervisorRequestsPage() {
               </div>
 
               {missingEmail && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+                <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-sm text-[#92400E]">
                   {NO_EMAIL_MESSAGE}
                 </div>
               )}
 
               <div>
-                <label htmlFor="request-message" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="request-message" className="block text-xs font-semibold text-[#243247]">
                   Short message
                 </label>
                 <textarea
@@ -418,14 +418,14 @@ export default function SupervisorRequestsPage() {
                   value={form.message}
                   onChange={(event) => setForm({ ...form, message: event.target.value })}
                   placeholder="Write a short message for the supervisor"
-                  className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500"
+                  className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
                 />
               </div>
               <div className="flex justify-end">
                 <button
                   type="submit"
                   disabled={submitting || missingEmail}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60 transition-colors"
+                  className="rounded-lg bg-[#376DB2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2C5A96] disabled:opacity-60 transition-colors"
                 >
                   {submitting ? "Sending..." : "Send Request"}
                 </button>
@@ -433,42 +433,42 @@ export default function SupervisorRequestsPage() {
             </form>
           </section>
 
-          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 className="text-base font-semibold text-white">My Supervisor Requests</h2>
+          <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
+            <h2 className="text-base font-semibold text-[#193452]">My Supervisor Requests</h2>
             {loading ? (
-              <p className="mt-4 text-sm text-slate-400">Loading requests...</p>
+              <p className="mt-4 text-sm text-[#738196]">Loading requests...</p>
             ) : requests.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
+              <div className="mt-4 rounded-lg border border-dashed border-[#CBD7E6] p-6 text-center text-sm text-[#738196]">
                 No supervisor requests yet.
               </div>
             ) : (
               <div className="mt-4 space-y-3">
                 {requests.map((req) => (
-                  <div key={req.id} className="rounded-lg border border-slate-800 bg-slate-950 p-4">
+                  <div key={req.id} className="rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
-                        <div className="font-medium text-slate-100">{req.type_label}</div>
-                        <div className="text-xs text-slate-400">
+                        <div className="font-medium text-[#193452]">{req.type_label}</div>
+                        <div className="text-xs text-[#738196]">
                           Route: {req.route_label}
                         </div>
                         {req.hod_name && (
-                          <div className="text-xs text-slate-400">HOD: {req.hod_name}</div>
+                          <div className="text-xs text-[#738196]">HOD: {req.hod_name}</div>
                         )}
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-[#738196]">
                           Supervisor: {req.instructor_name || "—"}
                           {req.instructor_type
                             ? ` (${roleLabel(req.instructor_type)})`
                             : ""}
                         </div>
                         {req.co_supervisor_name && (
-                          <div className="text-xs text-slate-400">
+                          <div className="text-xs text-[#738196]">
                             Co-supervisor: {req.co_supervisor_name}
                             {req.co_supervisor_type
                               ? ` (${roleLabel(req.co_supervisor_type)})`
                               : ""}
                           </div>
                         )}
-                        <div className="text-xs text-slate-300">Message: {req.message}</div>
+                        <div className="text-xs text-[#243247]">Message: {req.message}</div>
                       </div>
                       <span
                         className={`inline-block shrink-0 rounded border px-2.5 py-1 text-xs font-medium ${statusTone(
@@ -479,11 +479,11 @@ export default function SupervisorRequestsPage() {
                       </span>
                     </div>
                     {req.status === "Rejected" && req.rejection_note && (
-                      <div className="mt-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                      <div className="mt-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
                         Rejection note: {req.rejection_note}
                       </div>
                     )}
-                    <div className="mt-2 text-xs text-slate-500">
+                    <div className="mt-2 text-xs text-[#738196]">
                       Submitted: {formatDate(req.created_at)}
                     </div>
                   </div>

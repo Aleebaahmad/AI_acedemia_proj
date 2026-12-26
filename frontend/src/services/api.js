@@ -122,6 +122,10 @@ export const authApi = {
   login: (payload) =>
     apiRequest("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => apiRequest("/api/v1/auth/me"),
+  updateProfile: (payload) =>
+    apiRequest("/api/v1/auth/profile", { method: "PATCH", body: JSON.stringify(payload) }),
+  facultyRequest: (payload) =>
+    apiRequest("/api/v1/auth/faculty-request", { method: "POST", body: JSON.stringify(payload) }),
 };
 
 export const dashboardApi = {
@@ -137,6 +141,9 @@ export const projectsApi = {
     apiRequest(`/api/v1/projects/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   analyze: (id) => apiRequest(`/api/v1/projects/${id}/analyze`, { method: "POST" }),
   remove: (id) => apiRequest(`/api/v1/projects/${id}`, { method: "DELETE" }),
+  revisions: (id) => apiRequest(`/api/v1/projects/${id}/revisions`),
+  reviews: (id) => apiRequest(`/api/v1/projects/${id}/reviews`),
+  supervisionNotes: (id) => apiRequest(`/api/v1/faculty/supervision/${id}/notes`),
 };
 
 export const analysisApi = {
@@ -155,7 +162,63 @@ export const papersApi = {
     }
     return apiRequest("/api/v1/papers/upload", { method: "POST", body: formData });
   },
+  externalSearch: (payload) =>
+    apiRequest("/api/v1/papers/external/search", { method: "POST", body: JSON.stringify(payload) }),
+  externalImport: (payload) =>
+    apiRequest("/api/v1/papers/external/import", { method: "POST", body: JSON.stringify(payload) }),
   remove: (id) => apiRequest(`/api/v1/papers/${id}`, { method: "DELETE" }),
+};
+
+export const repositoryApi = {
+  search: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, v);
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest(`/api/v1/repository${suffix}`);
+  },
+};
+
+export const gapsApi = {
+  explore: (domain = "") =>
+    apiRequest(`/api/v1/research-gaps${domain ? `?domain=${encodeURIComponent(domain)}` : ""}`),
+};
+
+export const assistantApi = {
+  suggest: (payload) =>
+    apiRequest("/api/v1/assistant/suggest", { method: "POST", body: JSON.stringify(payload) }),
+};
+
+export const notificationsApi = {
+  list: () => apiRequest("/api/v1/notifications"),
+  markRead: (id) => apiRequest(`/api/v1/notifications/${id}/read`, { method: "PATCH" }),
+  markAllRead: () => apiRequest("/api/v1/notifications/read-all", { method: "POST" }),
+};
+
+export const portfolioApi = {
+  get: () => apiRequest("/api/v1/portfolio"),
+};
+
+export const facultyApi = {
+  dashboard: () => apiRequest("/api/v1/faculty/dashboard"),
+  proposals: (statusFilter = "") =>
+    apiRequest(`/api/v1/faculty/proposals${statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : ""}`),
+  reviewProposal: (projectId, payload) =>
+    apiRequest(`/api/v1/faculty/proposals/${projectId}/review`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  students: () => apiRequest("/api/v1/faculty/students"),
+  notes: (projectId) => apiRequest(`/api/v1/faculty/supervision/${projectId}/notes`),
+  addNote: (projectId, payload) =>
+    apiRequest(`/api/v1/faculty/supervision/${projectId}/notes`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  decisionHistory: () => apiRequest("/api/v1/faculty/decision-history"),
+  analytics: () => apiRequest("/api/v1/faculty/analytics"),
+  directory: () => apiRequest("/api/v1/faculty/directory"),
 };
 
 export const reportsApi = {
@@ -176,16 +239,29 @@ export const feedbackApi = {
 
 export const authAdminApi = {
   users: () => apiRequest("/api/v1/auth/users"),
-  updateRole: (id, role) =>
+  updateRole: (id, role, secondaryRoles) =>
     apiRequest(`/api/v1/auth/users/${id}/role`, {
       method: "PATCH",
-      body: JSON.stringify({ role }),
+      body: JSON.stringify(
+        secondaryRoles !== undefined ? { role, secondary_roles: secondaryRoles } : { role }
+      ),
     }),
   faculty: () => apiRequest("/api/v1/auth/faculty"),
   updateFacultyEmail: (id, email) =>
     apiRequest(`/api/v1/auth/faculty/${id}/email`, {
       method: "PATCH",
       body: JSON.stringify({ email }),
+    }),
+  facultyRequests: () => apiRequest("/api/v1/auth/faculty-requests"),
+  approveFacultyRequest: (id, payload) =>
+    apiRequest(`/api/v1/auth/faculty-requests/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  rejectFacultyRequest: (id, payload) =>
+    apiRequest(`/api/v1/auth/faculty-requests/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 };
 

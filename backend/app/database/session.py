@@ -166,11 +166,78 @@ def _migrate_sqlite_supervisor_requests() -> None:
             )
 
 
+def _migrate_sqlite_users() -> None:
+    """Add additive profile and multi-role columns to existing SQLite users table."""
+    if not settings.effective_database_url.startswith("sqlite"):
+        return
+    additions = [
+        ("secondary_roles", "TEXT NOT NULL DEFAULT '[]'"),
+        ("department", "VARCHAR(150)"),
+        ("bio", "TEXT"),
+        ("research_interests", "TEXT"),
+        ("is_verified", "BOOLEAN NOT NULL DEFAULT 1"),
+    ]
+    with engine.begin() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(users)")}
+        if not columns:
+            return
+        for col_name, col_def in additions:
+            if col_name not in columns:
+                conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}")
+
+
+def _migrate_sqlite_projects() -> None:
+    """Add additive FYP lifecycle, repository, and supervision columns to projects."""
+    if not settings.effective_database_url.startswith("sqlite"):
+        return
+    additions = [
+        ("department", "VARCHAR(150)"),
+        ("academic_year", "VARCHAR(20)"),
+        ("objectives", "TEXT"),
+        ("proposed_solution", "TEXT"),
+        ("limitations", "TEXT"),
+        ("review_status", "VARCHAR(40) NOT NULL DEFAULT 'pending'"),
+        ("supervisor_id", "VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL"),
+        ("co_supervisor_id", "VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL"),
+        ("is_public_repository", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("deadline", "VARCHAR(40)"),
+        ("progress_percent", "INTEGER NOT NULL DEFAULT 0"),
+        ("version", "INTEGER NOT NULL DEFAULT 1"),
+    ]
+    with engine.begin() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(projects)")}
+        if not columns:
+            return
+        for col_name, col_def in additions:
+            if col_name not in columns:
+                conn.exec_driver_sql(f"ALTER TABLE projects ADD COLUMN {col_name} {col_def}")
+
+
+def _migrate_sqlite_feedback() -> None:
+    """Add language and anonymity flag columns to feedback table."""
+    if not settings.effective_database_url.startswith("sqlite"):
+        return
+    additions = [
+        ("language", "VARCHAR(30) NOT NULL DEFAULT 'english'"),
+        ("is_anonymous", "BOOLEAN NOT NULL DEFAULT 1"),
+    ]
+    with engine.begin() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(feedback)")}
+        if not columns:
+            return
+        for col_name, col_def in additions:
+            if col_name not in columns:
+                conn.exec_driver_sql(f"ALTER TABLE feedback ADD COLUMN {col_name} {col_def}")
+
+
 def init_db() -> None:
     """Create database tables if they do not exist."""
     import app.models.research  # noqa: F401
     import app.models.invoices  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    _migrate_sqlite_users()
+    _migrate_sqlite_projects()
+    _migrate_sqlite_feedback()
     _migrate_sqlite_instructors()
     _migrate_sqlite_applications()
     _migrate_sqlite_supervisor_requests()
