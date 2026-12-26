@@ -38,6 +38,8 @@ async def submit_application(
     teacher_name: Optional[str] = Form(default=None),
     note: Optional[str] = Form(default=None),
     route: Optional[str] = Form(default=None),
+    is_urgent: bool = Form(default=False),
+    urgency_reason: Optional[str] = Form(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ApplicationOut:
@@ -51,6 +53,8 @@ async def submit_application(
         teacher_name=teacher_name,
         note=note,
         route=route,
+        is_urgent=is_urgent,
+        urgency_reason=urgency_reason,
     )
 
 

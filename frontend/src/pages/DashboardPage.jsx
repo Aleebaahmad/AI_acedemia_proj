@@ -315,7 +315,19 @@ export default function DashboardPage() {
               <div key={app.id} className="rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <div className="font-medium text-[#193452] break-all">{app.file_name}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-[#193452] break-all">{app.file_name}</span>
+                      {app.is_urgent && (
+                        <span className="inline-block shrink-0 rounded bg-[#B91C1C] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                          URGENT
+                        </span>
+                      )}
+                    </div>
+                    {app.is_urgent && app.urgency_reason && (
+                      <div className="text-xs text-[#991B1B]">
+                        Urgency reason: {app.urgency_reason}
+                      </div>
+                    )}
                     <div className="text-xs text-[#738196]">
                       Route: {app.route_label || "HOD then Instructor"}
                     </div>

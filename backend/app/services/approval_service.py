@@ -739,8 +739,16 @@ def _sort_key(value: datetime) -> float:
     return invoice_service.as_utc(value).timestamp()
 
 
-def list_waiting_items(db: Session, current_user: User) -> List[ApprovalItemOut]:
-    """List only items addressed to this approver and waiting for this approver."""
+def list_waiting_items(
+    db: Session, current_user: User, urgent_only: bool = False
+) -> List[ApprovalItemOut]:
+    """List only items addressed to this approver and waiting for this approver.
+
+    A HOD also sees Student Invoice applications that the HOD already approved
+    and that wait for the instructor (awaiting_instructor=True). Those rows let
+    the HOD send an urgent email to the instructor. Urgent items come first,
+    then newest first. urgent_only=true keeps only urgent items.
+    """
     instructor, role = invoice_service.ensure_approver(db, current_user)
     items: List[ApprovalItemOut] = []
 
@@ -758,6 +766,20 @@ def list_waiting_items(db: Session, current_user: User) -> List[ApprovalItemOut]
         item.waiting_for_me = True
         items.append(item)
 
+    # HOD: applications already approved by this HOD and waiting for the instructor
+    if role == "hod":
+        awaiting_query = db.query(Application).filter(
+            Application.recipient_id == instructor.id,
+            Application.status == STATUS_PENDING_INSTRUCTOR,
+            Application.route == ROUTE_HOD_THEN_INSTRUCTOR,
+            Application.approved_by_hod == instructor.id,
+        )
+        for application in awaiting_query.all():
+            item = invoice_service.serialize_application_item(db, application)
+            item.waiting_for_me = False
+            item.awaiting_instructor = True
+            items.append(item)
+
     # b) FYP supervisor requests and c) Research supervisor requests
     request_query = db.query(SupervisorRequest).filter(
         or_(
@@ -772,13 +794,23 @@ def list_waiting_items(db: Session, current_user: User) -> List[ApprovalItemOut]
         item.waiting_for_me = True
         items.append(item)
 
-    items.sort(key=lambda item: _sort_key(item.created_at), reverse=True)
+    # Urgent first, then newest first.
+    items.sort(
+        key=lambda item: (1 if item.is_urgent else 0, _sort_key(item.created_at)),
+        reverse=True,
+    )
+    if urgent_only:
+        items = [item for item in items if item.is_urgent]
     return items
 
 
 def get_approver_counts(db: Session, current_user: User) -> ApprovalCountsOut:
     instructor, _role = invoice_service.ensure_approver(db, current_user)
-    waiting = len(list_waiting_items(db, current_user))
+    waiting_items = [
+        item for item in list_waiting_items(db, current_user) if item.waiting_for_me
+    ]
+    waiting = len(waiting_items)
+    urgent_waiting = sum(1 for item in waiting_items if item.is_urgent)
 
     approved_invoices = (
         db.query(Application)
@@ -815,6 +847,7 @@ def get_approver_counts(db: Session, current_user: User) -> ApprovalCountsOut:
         waiting_for_me=waiting,
         approved_by_me=approved_invoices + approved_requests,
         rejected_by_me=rejected_invoices + rejected_requests,
+        urgent_waiting=urgent_waiting,
     )
 
 
@@ -850,6 +883,22 @@ def resend_request_email(
             db, request_id, current_user
         )
     return resend_supervisor_request_email(db, request_type, request_id, current_user)
+
+
+def mark_invoice_urgent(
+    db: Session, application_id: int, current_user: User, reason: Optional[str]
+) -> ActionResponse:
+    return invoice_service.mark_urgent_as_hod(
+        db, application_id, current_user, reason
+    )
+
+
+def send_invoice_urgent_to_instructor(
+    db: Session, application_id: int, current_user: User, reason: Optional[str]
+) -> ActionResponse:
+    return invoice_service.send_urgent_to_instructor(
+        db, application_id, current_user, reason
+    )
 
 
 # ---------------------------------------------------------------------------

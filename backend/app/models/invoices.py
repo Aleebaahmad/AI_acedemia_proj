@@ -72,6 +72,8 @@ class Application(Base):
         Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
     )
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_urgent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    urgency_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(40), default="Pending at HOD", nullable=False)
     rejection_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     approved_by_hod: Mapped[Optional[int]] = mapped_column(

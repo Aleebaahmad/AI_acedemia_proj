@@ -70,6 +70,8 @@ export default function InvoicesPage() {
   const [file, setFile] = useState(null);
   const [route, setRoute] = useState("hod_then_instructor");
   const [note, setNote] = useState("");
+  const [isUrgent, setIsUrgent] = useState(false);
+  const [urgencyReason, setUrgencyReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formKey, setFormKey] = useState(0);
 
@@ -98,9 +100,13 @@ export default function InvoicesPage() {
       setError("Choose a .docx or .pdf file first.");
       return;
     }
+    if (isUrgent && !urgencyReason.trim()) {
+      setError("Please give a reason for the urgent request.");
+      return;
+    }
     setSubmitting(true);
     try {
-      await invoicesApi.submit(file, route, note.trim());
+      await invoicesApi.submit(file, route, note.trim(), isUrgent, urgencyReason.trim());
       if (route === "instructor_only") {
         setSuccess(
           "Application submitted. The approval email was sent to the instructor. Status: Pending at Instructor."
@@ -114,6 +120,8 @@ export default function InvoicesPage() {
       }
       setFile(null);
       setNote("");
+      setIsUrgent(false);
+      setUrgencyReason("");
       setFormOpen(false);
       setFormKey((prev) => prev + 1);
       loadApplications();
@@ -218,6 +226,42 @@ export default function InvoicesPage() {
                 </div>
                 <p className="text-xs text-[#738196]">{routeHelp(route)}</p>
                 <div>
+                  <label className="flex items-center gap-2 text-sm font-medium text-[#243247]">
+                    <input
+                      type="checkbox"
+                      checked={isUrgent}
+                      onChange={(event) => {
+                        setIsUrgent(event.target.checked);
+                        if (!event.target.checked) setUrgencyReason("");
+                      }}
+                      className="h-4 w-4 rounded border-[#CBD7E6] text-[#B91C1C]"
+                    />
+                    This application is urgent
+                  </label>
+                  {isUrgent && (
+                    <div className="mt-3">
+                      <label
+                        htmlFor="invoice-urgency-reason"
+                        className="block text-xs font-semibold text-[#991B1B]"
+                      >
+                        Urgency reason (required)
+                      </label>
+                      <textarea
+                        id="invoice-urgency-reason"
+                        rows={2}
+                        maxLength={200}
+                        value={urgencyReason}
+                        onChange={(event) => setUrgencyReason(event.target.value)}
+                        placeholder="Short reason why this application is urgent"
+                        className="mt-1.5 block w-full rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-sm text-[#243247] placeholder:text-[#991B1B]/60"
+                      />
+                      <p className="mt-1 text-xs text-[#738196]">
+                        {urgencyReason.length}/200 characters
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <div>
                   <label
                     htmlFor="invoice-note"
                     className="block text-xs font-semibold text-[#243247]"
@@ -280,9 +324,21 @@ export default function InvoicesPage() {
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
-                        <div className="font-medium text-[#193452] break-all">
-                          {app.file_name}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-[#193452] break-all">
+                            {app.file_name}
+                          </span>
+                          {app.is_urgent && (
+                            <span className="inline-block shrink-0 rounded bg-[#B91C1C] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                              URGENT
+                            </span>
+                          )}
                         </div>
+                        {app.is_urgent && app.urgency_reason && (
+                          <div className="text-xs text-[#991B1B]">
+                            Urgency reason: {app.urgency_reason}
+                          </div>
+                        )}
                         <div className="text-xs text-[#738196]">
                           Route: {app.route_label || "HOD then Instructor"}
                         </div>

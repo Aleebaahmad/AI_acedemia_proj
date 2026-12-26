@@ -75,6 +75,10 @@ INSTRUCTOR_NOT_FOUND_MESSAGE = (
 FACULTY_NO_EMAIL_MESSAGE = (
     "This faculty member has no email address yet. Ask the administrator to add it."
 )
+MAX_URGENCY_REASON = 200
+URGENCY_REQUIRED_MESSAGE = "Please give a reason for the urgent request."
+URGENCY_TOO_LONG_MESSAGE = "The urgency reason must be 200 characters or less."
+URGENT_SUBJECT_PREFIX = "[URGENT] "
 
 INSTRUCTOR_TYPE_LABELS = {
     "supervisor": "Supervisor / Co-supervisor",
@@ -312,9 +316,15 @@ def send_email(
     reject_url: str = "",
     html_body: Optional[str] = None,
     attachments: Optional[List[dict]] = None,
+    urgent: bool = False,
 ) -> None:
-    """Send an email over SMTP, or print it to the backend console in DEV MODE."""
+    """Send an email over SMTP, or print it to the backend console in DEV MODE.
+
+    Urgent emails get the subject prefix "[URGENT] " and high-priority headers.
+    """
     attachments = attachments or []
+    if urgent and not subject.startswith(URGENT_SUBJECT_PREFIX):
+        subject = f"{URGENT_SUBJECT_PREFIX}{subject}"
     if not settings.smtp_configured:
         lines = [
             "",
@@ -323,6 +333,8 @@ def send_email(
             f"To: {to_email}",
             f"Subject: {subject}",
         ]
+        if urgent:
+            lines.append("Priority: urgent (X-Priority: 1)")
         if approve_url:
             lines.append(f"Approve link: {approve_url}")
         if reject_url:
@@ -341,6 +353,9 @@ def send_email(
     message["From"] = settings.smtp_from_address
     message["To"] = to_email
     message["Subject"] = subject
+    if urgent:
+        message["Priority"] = "urgent"
+        message["X-Priority"] = "1"
     message.set_content(body)
     if html_body:
         message.add_alternative(html_body, subtype="html")
@@ -407,10 +422,26 @@ def build_email_html(
     approve_url: str,
     reject_url: str,
     footer_lines: List[str],
+    urgent_reason: Optional[str] = None,
 ) -> str:
-    """Build an HTML email body with info rows and Approve / Reject buttons."""
+    """Build an HTML email body with info rows and Approve / Reject buttons.
+
+    When urgent_reason is given, a red URGENT APPLICATION banner is added at
+    the top of the body.
+    """
     def esc(value: str) -> str:
         return html_lib.escape(str(value or ""))
+
+    urgent_html = ""
+    if urgent_reason:
+        urgent_html = (
+            "<div style='margin:0 0 16px 0;padding:12px 14px;background:#FEF2F2;"
+            "border:1px solid #FECACA;border-radius:8px;'>"
+            "<div style='font-size:14px;font-weight:700;color:#B91C1C;"
+            "letter-spacing:0.04em;'>URGENT APPLICATION</div>"
+            f"<div style='margin-top:4px;color:#991B1B;'>Reason: {esc(urgent_reason)}</div>"
+            "</div>"
+        )
 
     intro_html = "".join(
         f"<p style='margin:0 0 12px 0;'>{esc(line)}</p>" for line in intro_lines
@@ -422,13 +453,15 @@ def build_email_html(
         "</tr>"
         for label, value in info_rows
     )
-    message_html = (
-        "<div style='margin:16px 0;padding:12px 14px;background:#f1f5f9;"
-        "border-radius:8px;'>"
-        "<div style='font-size:12px;color:#64748b;margin-bottom:4px;'>Message</div>"
-        f"<div style='white-space:pre-wrap;'>{esc(message_text)}</div>"
-        "</div>"
-    )
+    message_html = ""
+    if message_text:
+        message_html = (
+            "<div style='margin:16px 0;padding:12px 14px;background:#f1f5f9;"
+            "border-radius:8px;'>"
+            "<div style='font-size:12px;color:#64748b;margin-bottom:4px;'>Message</div>"
+            f"<div style='white-space:pre-wrap;'>{esc(message_text)}</div>"
+            "</div>"
+        )
     buttons_html = ""
     if approve_url or reject_url:
         parts = []
@@ -455,6 +488,7 @@ def build_email_html(
     return (
         "<div style='font-family:Arial,Helvetica,sans-serif;font-size:14px;"
         "line-height:1.5;color:#0f172a;max-width:600px;'>"
+        f"{urgent_html}"
         f"{intro_html}"
         f"<table style='border-collapse:collapse;margin:12px 0;'>{rows_html}</table>"
         f"{message_html}"
@@ -517,6 +551,8 @@ def _send_approval_request(
     message_text = application.note or "(No message)"
     hod = db.get(Instructor, application.recipient_id) if application.recipient_id else None
     teacher = db.get(Instructor, application.teacher_id) if application.teacher_id else None
+    is_urgent = bool(application.is_urgent)
+    urgency_reason = (application.urgency_reason or "").strip()
 
     # Attach the file when it is 10 MB or smaller. Larger files get a single-use link.
     attachments: List[dict] = []
@@ -558,6 +594,8 @@ def _send_approval_request(
                 f"{teacher.name} ({instructor_type_label(teacher.instructor_type) or 'Instructor'})",
             )
         )
+    if is_urgent:
+        info_rows.insert(0, ("Urgent", f"Yes - {urgency_reason}"))
     info_rows.append(("Attachment", attachment_status))
 
     if step == "hod":
@@ -590,15 +628,24 @@ def _send_approval_request(
         ]
         action_hint = "Approve to finish this request. Reject needs a short note."
 
-    body_lines = [
-        f"Dear {recipient.name},",
-        "",
-        *intro,
-        "",
-        f"Student: {student_line}",
-        "Request type: Student Invoice",
-        f"Route: {route_label}",
-    ]
+    body_lines = [f"Dear {recipient.name},", ""]
+    if is_urgent:
+        body_lines.extend(
+            [
+                "URGENT APPLICATION",
+                f"Reason: {urgency_reason}",
+                "",
+            ]
+        )
+    body_lines.extend(
+        [
+            *intro,
+            "",
+            f"Student: {student_line}",
+            "Request type: Student Invoice",
+            f"Route: {route_label}",
+        ]
+    )
     if hod is not None:
         body_lines.append(f"HOD: {hod.name}")
     if teacher is not None:
@@ -630,6 +677,7 @@ def _send_approval_request(
             f"The link is valid for {hours} hours and works one time. "
             "Open the Reject button to add a short rejection note.",
         ],
+        urgent_reason=urgency_reason if is_urgent else None,
     )
     send_email(
         recipient.email,
@@ -639,6 +687,7 @@ def _send_approval_request(
         reject_url=reject_url,
         html_body=html_body,
         attachments=attachments,
+        urgent=is_urgent,
     )
 
 
@@ -668,6 +717,8 @@ def serialize_application(db: Session, application: Application) -> ApplicationO
         student_name=student.full_name if student else None,
         student_email=student.email if student else None,
         note=application.note,
+        is_urgent=bool(application.is_urgent),
+        urgency_reason=application.urgency_reason,
         status=application.status,
         rejection_note=application.rejection_note,
         created_at=application.created_at,
@@ -693,6 +744,8 @@ def serialize_application_item(db: Session, application: Application) -> Approva
         instructor_email=teacher.email if teacher else None,
         instructor_type=app.teacher_type,
         message=application.note,
+        is_urgent=bool(application.is_urgent),
+        urgency_reason=application.urgency_reason,
         status=application.status,
         rejection_note=application.rejection_note,
         file_name=application.file_name,
@@ -725,6 +778,8 @@ def submit_application(
     teacher_name: Optional[str],
     note: Optional[str],
     route: Optional[str] = None,
+    is_urgent: bool = False,
+    urgency_reason: Optional[str] = None,
 ) -> ApplicationOut:
     ensure_student(current_user)
 
@@ -812,6 +867,19 @@ def submit_application(
             )
 
     clean_note = (note or "").strip() or None
+    clean_urgency: Optional[str] = None
+    if is_urgent:
+        clean_urgency = (urgency_reason or "").strip()
+        if not clean_urgency:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=URGENCY_REQUIRED_MESSAGE,
+            )
+        if len(clean_urgency) > MAX_URGENCY_REASON:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=URGENCY_TOO_LONG_MESSAGE,
+            )
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     extension = ".pdf" if safe_name.lower().endswith(".pdf") else ".docx"
@@ -844,6 +912,8 @@ def submit_application(
             recipient_id=recipient_id,
             teacher_id=teacher.id if needs_instructor else None,
             note=clean_note,
+            is_urgent=bool(is_urgent),
+            urgency_reason=clean_urgency,
             status=initial_status,
         )
         db.add(application)
@@ -881,6 +951,94 @@ def submit_application(
 # Approval state transitions
 # ---------------------------------------------------------------------------
 
+def _send_student_status_email(
+    db: Session,
+    application: Application,
+    kind: str,
+    rejection_note: Optional[str] = None,
+) -> None:
+    """Email the student about HOD approval, final approval, or rejection.
+
+    This is best-effort. A failure is logged and never rolls back the decision.
+    kind is 'hod_approved', 'approved', or 'rejected'.
+    """
+    try:
+        student = (
+            db.get(User, application.student_id) if application.student_id else None
+        )
+        student_email = (student.email or "").strip() if student is not None else ""
+        if not student_email:
+            logger.warning(
+                "Student status email (%s) skipped for application %s: no student email.",
+                kind, application.id,
+            )
+            return
+        route = application.route or ROUTE_HOD_THEN_INSTRUCTOR
+        route_label = ROUTE_LABELS.get(route, route)
+        student_name = (student.full_name or "Student").strip()
+        file_name = application.file_name
+        current_status = application.status
+        if kind == "hod_approved":
+            subject = "AcademiaIQ: HOD approved - sent to instructor"
+            heading = "The HOD approved your invoice application. It was sent to the instructor."
+        elif kind == "approved":
+            subject = "AcademiaIQ: Your invoice application was approved"
+            heading = "Your invoice application was approved."
+        else:
+            subject = "AcademiaIQ: Your invoice application was rejected"
+            heading = "Your invoice application was rejected."
+
+        info_rows: List[Tuple[str, str]] = [
+            ("Application", file_name),
+            ("Student", student_name),
+            ("Route", route_label),
+            ("Current status", current_status),
+        ]
+        body_lines = [
+            f"Dear {student_name},",
+            "",
+            heading,
+            "",
+            f"Application: {file_name}",
+            f"Student: {student_name}",
+            f"Route: {route_label}",
+            f"Current status: {current_status}",
+        ]
+        if kind == "rejected":
+            note_text = rejection_note or application.rejection_note or ""
+            info_rows.append(("Rejection note", note_text))
+            body_lines.extend(["", f"Rejection note: {note_text}"])
+        body_lines.extend(
+            [
+                "",
+                "Open the Student Invoice page in AcademiaIQ to see the full details.",
+                "",
+                "AcademiaIQ Student Invoice",
+            ]
+        )
+        html_body = build_email_html(
+            intro_lines=[heading, f"Dear {student_name},"],
+            info_rows=info_rows,
+            message_text="",
+            approve_url="",
+            reject_url="",
+            footer_lines=[
+                "Open the Student Invoice page in AcademiaIQ to see the full details."
+            ],
+        )
+        send_email(
+            student_email,
+            subject,
+            "\n".join(body_lines),
+            html_body=html_body,
+        )
+    except Exception:
+        logger.exception(
+            "Could not send the student status email (%s) for application %s",
+            kind, application.id,
+        )
+
+
 def _approve_at_hod(db: Session, application: Application) -> ActionResponse:
     """Approve at HOD stage. Finish for HOD-only, or send to the instructor."""
     if (application.route or ROUTE_HOD_THEN_INSTRUCTOR) == ROUTE_HOD_ONLY:
@@ -889,6 +1047,7 @@ def _approve_at_hod(db: Session, application: Application) -> ActionResponse:
         application.approved_by_hod = application.recipient_id
         application.updated_at = utc_now()
         db.commit()
+        _send_student_status_email(db, application, "approved")
         return ActionResponse(
             message="Application approved. The student can now see the Approved status.",
             status=STATUS_APPROVED,
@@ -936,6 +1095,9 @@ def _approve_at_hod(db: Session, application: Application) -> ActionResponse:
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not send the email to the instructor. Check the SMTP settings and try again.",
         )
+    # The normal instructor email is the urgent one when is_urgent is already
+    # true, so no second email is sent here.
+    _send_student_status_email(db, application, "hod_approved")
     return ActionResponse(
         message=f"Application approved and sent to {teacher.name} by email.",
         status=STATUS_PENDING_INSTRUCTOR,
@@ -948,6 +1110,7 @@ def _approve_at_instructor(db: Session, application: Application) -> ActionRespo
     application.approved_by_instructor = application.teacher_id
     application.updated_at = utc_now()
     db.commit()
+    _send_student_status_email(db, application, "approved")
     return ActionResponse(
         message="Application approved. The student can now see the Approved status.",
         status=STATUS_APPROVED,
@@ -972,6 +1135,9 @@ def _reject_application(
     application.updated_at = utc_now()
     _invalidate_tokens(db, application.id)
     db.commit()
+    _send_student_status_email(
+        db, application, "rejected", rejection_note=application.rejection_note
+    )
     return ActionResponse(
         message="Application rejected. The student can now see your note.",
         status=STATUS_REJECTED,
@@ -1175,6 +1341,166 @@ def resend_application_email(
         )
     return ActionResponse(
         message=f"Email resent to {instructor.email}.",
+        status=application.status,
+    )
+
+
+# ---------------------------------------------------------------------------
+# HOD urgent actions for invoices
+# ---------------------------------------------------------------------------
+
+def _clean_urgency_reason(reason: Optional[str]) -> str:
+    clean = (reason or "").strip()
+    if not clean:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=URGENCY_REQUIRED_MESSAGE
+        )
+    if len(clean) > MAX_URGENCY_REASON:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=URGENCY_TOO_LONG_MESSAGE
+        )
+    return clean
+
+
+def _ensure_hod_actor(db: Session, current_user: User) -> Instructor:
+    """Return the linked instructor row for an HOD account. Other roles get 403."""
+    instructor, role = ensure_approver(db, current_user)
+    if role != "hod":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This action is for HOD accounts only.",
+        )
+    return instructor
+
+
+def mark_urgent_as_hod(
+    db: Session,
+    application_id: int,
+    current_user: User,
+    reason: Optional[str],
+) -> ActionResponse:
+    """HOD marks a pending application as urgent with a required reason."""
+    instructor = _ensure_hod_actor(db, current_user)
+    application = db.get(Application, application_id)
+    if application is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Application not found."
+        )
+    if application.recipient_id != instructor.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This application is not addressed to you.",
+        )
+    if application.status != STATUS_PENDING_HOD:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"This application is already {application.status}. "
+                "Urgent can be marked only while the HOD step is pending."
+            ),
+        )
+    clean_reason = _clean_urgency_reason(reason)
+    application.is_urgent = True
+    application.urgency_reason = clean_reason
+    application.updated_at = utc_now()
+    db.commit()
+    return ActionResponse(
+        message="Application marked as urgent.",
+        status=application.status,
+    )
+
+
+def send_urgent_to_instructor(
+    db: Session,
+    application_id: int,
+    current_user: User,
+    reason: Optional[str] = None,
+) -> ActionResponse:
+    """HOD sends a new URGENT email to the instructor after HOD approval.
+
+    Allowed only when the HOD step is approved and the instructor step is still
+    pending. Old instructor links stop working after the new email is sent.
+    """
+    instructor = _ensure_hod_actor(db, current_user)
+    application = db.get(Application, application_id)
+    if application is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Application not found."
+        )
+    if application.recipient_id != instructor.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This application is not addressed to you.",
+        )
+    route = application.route or ROUTE_HOD_THEN_INSTRUCTOR
+    if route != ROUTE_HOD_THEN_INSTRUCTOR:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only HOD then Instructor applications can be sent urgently to the instructor.",
+        )
+    if (
+        application.status != STATUS_PENDING_INSTRUCTOR
+        or application.approved_by_hod != instructor.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Approve the HOD step first. An urgent email to the instructor is "
+                "allowed only after HOD approval and while the instructor step is pending."
+            ),
+        )
+    if application.is_urgent:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This application is already marked urgent for the instructor.",
+        )
+    teacher = (
+        db.get(Instructor, application.teacher_id) if application.teacher_id else None
+    )
+    student = db.get(User, application.student_id)
+    if teacher is None or student is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The instructor or student for this application was not found.",
+        )
+    if not has_email(teacher):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=FACULTY_NO_EMAIL_MESSAGE
+        )
+    clean_reason = _clean_urgency_reason(reason)
+    try:
+        # The new urgent email holds the only valid instructor link.
+        _invalidate_tokens(db, application.id, ["teacher"])
+        token = _new_token(db, application.id, "teacher")
+        application.is_urgent = True
+        application.urgency_reason = clean_reason
+        application.updated_at = utc_now()
+        db.flush()
+        _send_approval_request(
+            db,
+            application,
+            teacher,
+            student,
+            token.token,
+            "teacher",
+            approved_by_hod=True,
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        logger.exception("Could not send the urgent Student Invoice email to the instructor")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "Could not send the urgent email to the instructor. "
+                "Check the SMTP settings and try again."
+            ),
+        )
+    return ActionResponse(
+        message=f"Urgent email sent to {teacher.name}.",
         status=application.status,
     )
 

@@ -24,6 +24,8 @@ class ApprovalItemOut(BaseModel):
     co_supervisor_email: Optional[str] = None
     co_supervisor_type: Optional[str] = None
     message: Optional[str] = None
+    is_urgent: bool = False
+    urgency_reason: Optional[str] = None
     status: str
     rejection_note: Optional[str] = None
     file_name: Optional[str] = None
@@ -31,12 +33,18 @@ class ApprovalItemOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     waiting_for_me: bool = False
+    awaiting_instructor: bool = False
 
 
 class ApprovalCountsOut(BaseModel):
     waiting_for_me: int = 0
     approved_by_me: int = 0
     rejected_by_me: int = 0
+    urgent_waiting: int = 0
+
+
+class UrgentReasonRequest(BaseModel):
+    reason: str = ""
 
 
 class SupervisorRequestCreate(BaseModel):
