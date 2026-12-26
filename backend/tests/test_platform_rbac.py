@@ -4,10 +4,10 @@ import io
 import os
 import tempfile
 import uuid
-import zipfile
 from pathlib import Path
 
 import pytest
+from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -80,18 +80,11 @@ def _login_headers(client: TestClient, email: str, password: str = "StrongPass12
 
 
 def _make_minimal_docx(text: str) -> bytes:
-    """Create a valid minimal .docx archive containing the given text."""
+    """Create a valid minimal .docx document containing the given text."""
     buf = io.BytesIO()
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        "<w:body>"
-        f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
-        "</w:body></w:document>"
-    )
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>')
-        zf.writestr("word/document.xml", xml)
+    document = Document()
+    document.add_paragraph(text)
+    document.save(buf)
     return buf.getvalue()
 
 
@@ -274,10 +267,11 @@ def test_docx_extraction_and_privacy_threshold_student_voice(env_client):
     hod_headers = _login_headers(client, "hod@edu.org")
 
     # 1. Valid DOCX document upload & extraction
-    docx_bytes = _make_minimal_docx(
+    docx_text = (
         "Abstract We propose a transformer pipeline for automated academic literature screening. "
         "Methodology We evaluate precision recall and F1 metrics against baseline classifiers."
     )
+    docx_bytes = _make_minimal_docx(docx_text)
     up = client.post(
         "/api/v1/papers/upload",
         headers=stu_headers,
@@ -288,7 +282,13 @@ def test_docx_extraction_and_privacy_threshold_student_voice(env_client):
     assert data["file_type"] == "docx"
     assert "Abstract" in data["detected_sections"]
     assert "Methodology" in data["detected_sections"]
+    assert data["word_count"] > 10
     assert data["summary_notes"]["ai_writing_assessment"]["available"] is False
+    saved_papers = client.get("/api/v1/papers", headers=stu_headers)
+    assert saved_papers.status_code == 200
+    saved_docx = next(paper for paper in saved_papers.json() if paper["id"] == data["id"])
+    assert saved_docx["detected_sections"] == data["detected_sections"]
+    assert saved_docx["word_count"] == data["word_count"]
 
     # 2. Student Voice privacy threshold (<3 hides individual anonymized comments)
     fb1 = client.post(
@@ -322,6 +322,29 @@ def test_docx_extraction_and_privacy_threshold_student_voice(env_client):
     for row in hod_view_met.json()["anonymised_feedback"]:
         assert "user_id" not in row
         assert "email" not in row
+
+
+def test_invalid_docx_upload_is_rejected(env_client):
+    client, sf = env_client
+    _make_user(sf, "stu_invalid_doc@edu.org", "Invalid DOCX Student", "student")
+    headers = _login_headers(client, "stu_invalid_doc@edu.org")
+
+    response = client.post(
+        "/api/v1/papers/upload",
+        headers=headers,
+        files={
+            "file": (
+                "broken.docx",
+                b"not a valid DOCX archive",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Unable to parse DOCX file. Please upload a valid Word (.docx) document."
+    )
 
 
 def test_faculty_directory_hides_emails_from_students(env_client):
