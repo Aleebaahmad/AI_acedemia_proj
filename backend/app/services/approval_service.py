@@ -220,93 +220,47 @@ def _send_supervisor_email(
         if request.co_supervisor_id
         else None
     )
-    hod = db.get(Instructor, request.hod_id) if request.hod_id else None
-    message_text = request.message or "(No message)"
-
     info_rows: List[Tuple[str, str]] = [
         ("Student", student_line),
         ("Request type", type_label),
         ("Route", route_label),
     ]
-    if hod is not None:
-        info_rows.append(("HOD", hod.name))
-    if instructor is not None:
-        info_rows.append(
-            (
-                "Supervisor",
-                f"{instructor.name} "
-                f"({invoice_service.instructor_type_label(instructor.instructor_type) or 'Supervisor'})",
-            )
-        )
-    if co_supervisor is not None:
-        info_rows.append(
-            (
-                "Co-supervisor",
-                f"{co_supervisor.name} "
-                f"({invoice_service.instructor_type_label(co_supervisor.instructor_type) or 'Co-supervisor'})",
-            )
-        )
-    info_rows.append(("Student message", message_text))
 
     if step == "hod":
         subject = f"{type_label} request: approval needed from {student.full_name}"
-        intro = [
-            f"{student_line} sent a {type_label} request.",
-            "The HOD must approve it first. After approval, the supervisor gets a new email.",
-        ]
+        header = f"{student_line} sent a {type_label} request that needs HOD approval."
         action_hint = "Approve to send the request to the supervisor. Reject needs a short note."
     elif approved_by_hod:
         subject = f"{type_label} request: HOD approved request from {student.full_name}"
-        intro = [
-            f"The HOD approved the {type_label} request from {student_line}.",
-            "The request is addressed to you as the supervisor.",
-        ]
+        header = f"The HOD approved the {type_label} request from {student_line}."
         action_hint = "Approve to finish this request. Reject needs a short note."
     else:
         subject = f"{type_label} request: approval needed from {student.full_name}"
-        intro = [
-            f"{student_line} sent a {type_label} request.",
-            "The request is addressed to you as the supervisor. It goes to you directly.",
-        ]
+        header = (
+            f"{student_line} sent a {type_label} request "
+            "that needs supervisor approval."
+        )
         action_hint = "Approve to finish this request. Reject needs a short note."
 
     body_lines = [
         f"Dear {recipient.name},",
         "",
-        *intro,
+        header,
         "",
-        f"Student: {student_line}",
-        f"Request type: {type_label}",
-        f"Route: {route_label}",
+        f"Student\t{student_line}",
+        f"Request type\t{type_label}",
+        f"Route\t{route_label}",
+        "",
+        "Open one of the links below to approve or reject this request.",
+        f"Approve: {approve_url}",
+        f"Reject: {reject_url}",
+        "",
+        action_hint,
+        f"The link is valid for {hours} hours and works one time.",
     ]
-    if hod is not None:
-        body_lines.append(f"HOD: {hod.name}")
-    if instructor is not None:
-        body_lines.append(
-            f"Supervisor: {instructor.name} "
-            f"({invoice_service.instructor_type_label(instructor.instructor_type) or 'Supervisor'})"
-        )
-    if co_supervisor is not None:
-        body_lines.append(
-            f"Co-supervisor: {co_supervisor.name} "
-            f"({invoice_service.instructor_type_label(co_supervisor.instructor_type) or 'Co-supervisor'})"
-        )
-    body_lines.extend(
-        [
-            f"Student message: {message_text}",
-            "",
-            "Open one of the links below to approve or reject this request.",
-            f"Approve: {approve_url}",
-            f"Reject: {reject_url}",
-            "",
-            action_hint,
-            f"The link is valid for {hours} hours and works one time.",
-        ]
-    )
     html_body = invoice_service.build_email_html(
-        intro_lines=intro,
+        intro_lines=[header],
         info_rows=info_rows,
-        message_text=message_text,
         approve_url=approve_url,
         reject_url=reject_url,
         footer_lines=[
@@ -409,17 +363,8 @@ def submit_supervisor_request(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Choose a valid route: Instructor only or HOD then Instructor.",
         )
-    clean_message = (message or "").strip()
-    if not clean_message:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please write a short message for the supervisor.",
-        )
-    if len(clean_message) > 2000:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The message must be 2000 characters or less.",
-        )
+    # Student messages are no longer used. Old rows keep their text.
+    clean_message = ""
 
     supervisor = db.get(Instructor, instructor_id) if instructor_id else None
     if supervisor is None or supervisor.instructor_type not in invoice_service.SUPERVISOR_TYPES:

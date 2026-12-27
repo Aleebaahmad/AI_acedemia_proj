@@ -418,7 +418,6 @@ def send_email(
 def build_email_html(
     intro_lines: List[str],
     info_rows: List[Tuple[str, str]],
-    message_text: str,
     approve_url: str,
     reject_url: str,
     footer_lines: List[str],
@@ -453,15 +452,6 @@ def build_email_html(
         "</tr>"
         for label, value in info_rows
     )
-    message_html = ""
-    if message_text:
-        message_html = (
-            "<div style='margin:16px 0;padding:12px 14px;background:#f1f5f9;"
-            "border-radius:8px;'>"
-            "<div style='font-size:12px;color:#64748b;margin-bottom:4px;'>Message</div>"
-            f"<div style='white-space:pre-wrap;'>{esc(message_text)}</div>"
-            "</div>"
-        )
     buttons_html = ""
     if approve_url or reject_url:
         parts = []
@@ -491,7 +481,6 @@ def build_email_html(
         f"{urgent_html}"
         f"{intro_html}"
         f"<table style='border-collapse:collapse;margin:12px 0;'>{rows_html}</table>"
-        f"{message_html}"
         f"{buttons_html}"
         f"{footer_html}"
         "</div>"
@@ -548,9 +537,6 @@ def _send_approval_request(
     route = application.route or ROUTE_HOD_THEN_INSTRUCTOR
     route_label = ROUTE_LABELS.get(route, route)
     student_line = f"{student.full_name} ({student.email})"
-    message_text = application.note or "(No message)"
-    hod = db.get(Instructor, application.recipient_id) if application.recipient_id else None
-    teacher = db.get(Instructor, application.teacher_id) if application.teacher_id else None
     is_urgent = bool(application.is_urgent)
     urgency_reason = (application.urgency_reason or "").strip()
 
@@ -566,7 +552,7 @@ def _send_approval_request(
             "It is not attached to this email. Download it with this secure "
             f"single-use link (valid for {hours} hours): {download_url}"
         )
-        attachment_status = f"Not attached (larger than 10 MB). Single-use link included."
+        attachment_status = f"Download link: {download_url}"
     else:
         attachment = _attachment_for(application)
         if attachment is not None:
@@ -582,50 +568,34 @@ def _send_approval_request(
         ("Student", student_line),
         ("Request type", "Student Invoice"),
         ("Route", route_label),
-        ("Student message", message_text),
-        ("File", application.file_name),
+        ("Attachment", attachment_status),
     ]
-    if hod is not None:
-        info_rows.append(("HOD", hod.name))
-    if teacher is not None:
-        info_rows.append(
-            (
-                "Instructor",
-                f"{teacher.name} ({instructor_type_label(teacher.instructor_type) or 'Instructor'})",
-            )
-        )
-    if is_urgent:
-        info_rows.insert(0, ("Urgent", f"Yes - {urgency_reason}"))
-    info_rows.append(("Attachment", attachment_status))
 
     if step == "hod":
         subject = f"Student Invoice: approval needed for {application.file_name}"
-        intro = [
-            f"{student_line} submitted a Student Invoice application.",
-        ]
+        header = (
+            f"{student_line} submitted a Student Invoice application "
+            "that needs HOD approval."
+        )
         if route == ROUTE_HOD_ONLY:
-            intro.append("This route needs only HOD approval. No instructor email will be sent.")
-            action_hint = "Approve to finish this request. Reject needs a short note."
-        else:
-            intro.append(
-                "The HOD must approve it first. After approval, the instructor gets a new email."
+            action_hint = (
+                "Approve to finish this request. This route needs only HOD approval. "
+                "Reject needs a short note."
             )
+        else:
             action_hint = (
                 "Approve to send the request to the instructor. Reject needs a short note."
             )
     elif step == "teacher" and approved_by_hod:
         subject = f"Student Invoice: HOD approved {application.file_name}"
-        intro = [
-            f"The HOD approved the Student Invoice application from {student_line}.",
-            "The application is addressed to you as the instructor.",
-        ]
+        header = f"The HOD approved the Student Invoice application from {student_line}."
         action_hint = "Approve to finish this request. Reject needs a short note."
     else:
         subject = f"Student Invoice: approval needed for {application.file_name}"
-        intro = [
-            f"{student_line} submitted a Student Invoice application.",
-            "The application is addressed to you as the instructor. It goes to you directly.",
-        ]
+        header = (
+            f"{student_line} submitted a Student Invoice application "
+            "that needs instructor approval."
+        )
         action_hint = "Approve to finish this request. Reject needs a short note."
 
     body_lines = [f"Dear {recipient.name},", ""]
@@ -639,21 +609,12 @@ def _send_approval_request(
         )
     body_lines.extend(
         [
-            *intro,
+            header,
             "",
-            f"Student: {student_line}",
-            "Request type: Student Invoice",
-            f"Route: {route_label}",
-        ]
-    )
-    if hod is not None:
-        body_lines.append(f"HOD: {hod.name}")
-    if teacher is not None:
-        body_lines.append(f"Instructor: {teacher.name}")
-    body_lines.extend(
-        [
-            f"File: {application.file_name}",
-            f"Student message: {message_text}",
+            f"Student\t{student_line}",
+            "Request type\tStudent Invoice",
+            f"Route\t{route_label}",
+            f"Attachment\t{attachment_status}",
             "",
             *attachment_lines,
             "",
@@ -666,9 +627,8 @@ def _send_approval_request(
         ]
     )
     html_body = build_email_html(
-        intro_lines=intro,
+        intro_lines=[header],
         info_rows=info_rows,
-        message_text=message_text,
         approve_url=approve_url,
         reject_url=reject_url,
         footer_lines=[
@@ -776,7 +736,6 @@ def submit_application(
     filename: Optional[str],
     content: bytes,
     teacher_name: Optional[str],
-    note: Optional[str],
     route: Optional[str] = None,
     is_urgent: bool = False,
     urgency_reason: Optional[str] = None,
@@ -866,7 +825,6 @@ def submit_application(
                 detail="The teacher name you entered does not match the teacher named in the document.",
             )
 
-    clean_note = (note or "").strip() or None
     clean_urgency: Optional[str] = None
     if is_urgent:
         clean_urgency = (urgency_reason or "").strip()
@@ -911,7 +869,6 @@ def submit_application(
             recipient_name=recipient_name,
             recipient_id=recipient_id,
             teacher_id=teacher.id if needs_instructor else None,
-            note=clean_note,
             is_urgent=bool(is_urgent),
             urgency_reason=clean_urgency,
             status=initial_status,
@@ -956,6 +913,8 @@ def _send_student_status_email(
     application: Application,
     kind: str,
     rejection_note: Optional[str] = None,
+    rejected_by_id: Optional[int] = None,
+    rejected_by_role: Optional[str] = None,
 ) -> None:
     """Email the student about HOD approval, final approval, or rejection.
 
@@ -976,55 +935,85 @@ def _send_student_status_email(
         route = application.route or ROUTE_HOD_THEN_INSTRUCTOR
         route_label = ROUTE_LABELS.get(route, route)
         student_name = (student.full_name or "Student").strip()
+        student_line = f"{student_name} ({student_email})"
         file_name = application.file_name
-        current_status = application.status
+
         if kind == "hod_approved":
             subject = "AcademiaIQ: HOD approved - sent to instructor"
-            heading = "The HOD approved your invoice application. It was sent to the instructor."
+            role_label = "HOD"
+            verb = "approved"
         elif kind == "approved":
             subject = "AcademiaIQ: Your invoice application was approved"
-            heading = "Your invoice application was approved."
+            role_label = "HOD" if route == ROUTE_HOD_ONLY else "Instructor"
+            verb = "approved"
         else:
             subject = "AcademiaIQ: Your invoice application was rejected"
-            heading = "Your invoice application was rejected."
+            verb = "rejected"
+            role_label = (rejected_by_role or "").strip()
+            if not role_label:
+                actor = (
+                    db.get(Instructor, rejected_by_id)
+                    if rejected_by_id
+                    else None
+                )
+                if (
+                    actor is not None
+                    and actor.role == "hod"
+                    and actor.id == application.recipient_id
+                ):
+                    role_label = "HOD"
+                elif route == ROUTE_HOD_ONLY:
+                    role_label = "HOD"
+                else:
+                    role_label = "Instructor"
+
+        header = (
+            f"The {role_label} {verb} the Student Invoice application "
+            f"from {student_line}."
+        )
+
+        # Attachment row: attached when 10 MB or smaller, else a single-use link.
+        if _file_size(application) > MAX_ATTACH_BYTES:
+            download_token = _new_token(db, application.id, "download")
+            db.commit()
+            attachment_status = (
+                f"Download link: {build_download_url(download_token.token)}"
+            )
+        else:
+            attachment_status = f"Attached: {file_name}"
 
         info_rows: List[Tuple[str, str]] = [
-            ("Application", file_name),
-            ("Student", student_name),
+            ("Student", student_line),
+            ("Request type", "Student Invoice"),
             ("Route", route_label),
-            ("Current status", current_status),
+            ("Attachment", attachment_status),
         ]
         body_lines = [
             f"Dear {student_name},",
             "",
-            heading,
+            header,
             "",
-            f"Application: {file_name}",
-            f"Student: {student_name}",
-            f"Route: {route_label}",
-            f"Current status: {current_status}",
+            f"Student\t{student_line}",
+            "Request type\tStudent Invoice",
+            f"Route\t{route_label}",
+            f"Attachment\t{attachment_status}",
         ]
         if kind == "rejected":
-            note_text = rejection_note or application.rejection_note or ""
+            note_text = (
+                rejection_note or application.rejection_note or ""
+            ).strip() or "No reason was given."
             info_rows.append(("Rejection note", note_text))
-            body_lines.extend(["", f"Rejection note: {note_text}"])
-        body_lines.extend(
-            [
-                "",
-                "Open the Student Invoice page in AcademiaIQ to see the full details.",
-                "",
-                "AcademiaIQ Student Invoice",
-            ]
-        )
+            body_lines.append(f"Rejection note\t{note_text}")
+        base = settings.FRONTEND_URL.strip().rstrip("/") or "http://localhost:5173"
+        dashboard_url = f"{base}/invoices"
+        footer_line = "Open the Student Invoice page in AcademiaIQ to see the full details."
+        body_lines.extend(["", footer_line, dashboard_url])
         html_body = build_email_html(
-            intro_lines=[heading, f"Dear {student_name},"],
+            intro_lines=[header],
             info_rows=info_rows,
-            message_text="",
             approve_url="",
             reject_url="",
-            footer_lines=[
-                "Open the Student Invoice page in AcademiaIQ to see the full details."
-            ],
+            footer_lines=[footer_line, dashboard_url],
         )
         send_email(
             student_email,
@@ -1122,6 +1111,7 @@ def _reject_application(
     application: Application,
     note: Optional[str],
     rejected_by_id: Optional[int] = None,
+    rejected_by_role: Optional[str] = None,
 ) -> ActionResponse:
     clean_note = (note or "").strip()
     if not clean_note:
@@ -1136,7 +1126,12 @@ def _reject_application(
     _invalidate_tokens(db, application.id)
     db.commit()
     _send_student_status_email(
-        db, application, "rejected", rejection_note=application.rejection_note
+        db,
+        application,
+        "rejected",
+        rejection_note=application.rejection_note,
+        rejected_by_id=rejected_by_id,
+        rejected_by_role=rejected_by_role,
     )
     return ActionResponse(
         message="Application rejected. The student can now see your note.",
@@ -1214,7 +1209,14 @@ def reject_application(db: Session, token_value: str, note: Optional[str]) -> Ac
     rejected_by_id = (
         application.recipient_id if record.step == "hod" else application.teacher_id
     )
-    return _reject_application(db, application, note, rejected_by_id=rejected_by_id)
+    rejected_by_role = "HOD" if record.step == "hod" else "Instructor"
+    return _reject_application(
+        db,
+        application,
+        note,
+        rejected_by_id=rejected_by_id,
+        rejected_by_role=rejected_by_role,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1289,7 +1291,14 @@ def reject_application_as_user(
     rejected_by_id = (
         application.recipient_id if step == "hod" else application.teacher_id
     )
-    return _reject_application(db, application, note, rejected_by_id=rejected_by_id)
+    rejected_by_role = "HOD" if step == "hod" else "Instructor"
+    return _reject_application(
+        db,
+        application,
+        note,
+        rejected_by_id=rejected_by_id,
+        rejected_by_role=rejected_by_role,
+    )
 
 
 def resend_application_email(

@@ -345,9 +345,6 @@ export default function ApprovalsPage() {
                               : ""}
                           </div>
                         )}
-                        <div className="text-xs text-[#243247]">
-                          Student message: {item.message || "—"}
-                        </div>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
                         <span

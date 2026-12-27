@@ -18,6 +18,7 @@ from app.api.papers import router as papers_router
 from app.api.platform import router as platform_router
 from app.api.projects import router as projects_router
 from app.api.reports import router as reports_router
+from app.api.research_requests import router as research_requests_router
 from app.api.supervisor_requests import router as supervisor_requests_router
 from app.core.config import settings
 from app.database.session import get_db, init_db
@@ -172,3 +173,4 @@ app.include_router(platform_router)
 app.include_router(invoices_router)
 app.include_router(approvals_router)
 app.include_router(supervisor_requests_router)
+app.include_router(research_requests_router)

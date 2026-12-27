@@ -69,7 +69,6 @@ export default function InvoicesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [route, setRoute] = useState("hod_then_instructor");
-  const [note, setNote] = useState("");
   const [isUrgent, setIsUrgent] = useState(false);
   const [urgencyReason, setUrgencyReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -106,7 +105,7 @@ export default function InvoicesPage() {
     }
     setSubmitting(true);
     try {
-      await invoicesApi.submit(file, route, note.trim(), isUrgent, urgencyReason.trim());
+      await invoicesApi.submit(file, route, isUrgent, urgencyReason.trim());
       if (route === "instructor_only") {
         setSuccess(
           "Application submitted. The approval email was sent to the instructor. Status: Pending at Instructor."
@@ -119,7 +118,6 @@ export default function InvoicesPage() {
         );
       }
       setFile(null);
-      setNote("");
       setIsUrgent(false);
       setUrgencyReason("");
       setFormOpen(false);
@@ -261,22 +259,6 @@ export default function InvoicesPage() {
                     </div>
                   )}
                 </div>
-                <div>
-                  <label
-                    htmlFor="invoice-note"
-                    className="block text-xs font-semibold text-[#243247]"
-                  >
-                    Note (optional)
-                  </label>
-                  <textarea
-                    id="invoice-note"
-                    rows={3}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="Short note for the approver"
-                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
-                  />
-                </div>
                 <div className="flex flex-wrap justify-end gap-3">
                   <button
                     type="button"
@@ -352,9 +334,6 @@ export default function InvoicesPage() {
                               ? ` (${INSTRUCTOR_TYPE_LABELS[app.teacher_type] || app.teacher_type})`
                               : ""}
                           </div>
-                        )}
-                        {app.note && (
-                          <div className="text-xs text-[#243247]">Note: {app.note}</div>
                         )}
                       </div>
                       <StatusBadge status={app.status} />

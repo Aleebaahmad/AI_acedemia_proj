@@ -108,7 +108,7 @@ export default function ProjectsPage() {
         </div>
         <div className="flex flex-wrap gap-2.5">
           {!faculty && (
-            <Link to="/supervisor-requests" className="iq-btn-secondary">
+            <Link to="/fyp-supervisor-request" className="iq-btn-secondary">
               <IconUserCheck className="h-4 w-4 text-[#268B80]" />
               Request Supervisor
             </Link>

@@ -47,7 +47,8 @@ const STUDENT_NAV = [
   { group: "Academic Records", items: [
     { to: "/reports", label: "My Reports", icon: IconFileText },
     { to: "/feedback", label: "Student Voice", icon: IconMessage },
-    { to: "/supervisor-requests", label: "Supervisor Requests", icon: IconUserCheck },
+    { to: "/fyp-supervisor-request", label: "FYP Supervisor Request", icon: IconUserCheck },
+    { to: "/research-requests", label: "Research Request", icon: IconBook },
     { to: "/invoices", label: "Student Invoices", icon: IconReceipt },
   ]},
   { group: "Account", items: [

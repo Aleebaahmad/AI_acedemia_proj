@@ -267,11 +267,10 @@ export const authAdminApi = {
 
 export const invoicesApi = {
   list: () => apiRequest("/api/v1/invoices"),
-  submit: (file, route, note, isUrgent = false, urgencyReason = "") => {
+  submit: (file, route, isUrgent = false, urgencyReason = "") => {
     const formData = new FormData();
     formData.append("file", file);
     if (route) formData.append("route", route);
-    if (note) formData.append("note", note);
     formData.append("is_urgent", isUrgent ? "true" : "false");
     if (isUrgent && urgencyReason) formData.append("urgency_reason", urgencyReason);
     return apiRequest("/api/v1/invoices/submit", { method: "POST", body: formData });
@@ -323,10 +322,20 @@ export const approvalsApi = {
 };
 
 export const supervisorRequestsApi = {
-  list: () => apiRequest("/api/v1/supervisor-requests"),
-  options: () => apiRequest("/api/v1/supervisor-requests/options"),
+  list: () => apiRequest("/api/v1/fyp-supervisor-requests"),
+  options: () => apiRequest("/api/v1/fyp-supervisor-requests/options"),
   create: (payload) =>
-    apiRequest("/api/v1/supervisor-requests", {
+    apiRequest("/api/v1/fyp-supervisor-requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const researchRequestsApi = {
+  faculty: () => apiRequest("/api/v1/research-requests/faculty"),
+  list: () => apiRequest("/api/v1/research-requests"),
+  create: (payload) =>
+    apiRequest("/api/v1/research-requests", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

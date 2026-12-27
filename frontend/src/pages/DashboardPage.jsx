@@ -263,9 +263,9 @@ export default function DashboardPage() {
 
           {/* Compact link to friend-contributed invoice & supervisor request flows */}
           <div className="grid grid-cols-2 gap-3">
-            <Link to="/supervisor-requests" className="iq-card-hover p-3.5 text-xs space-y-1">
+            <Link to="/fyp-supervisor-request" className="iq-card-hover p-3.5 text-xs space-y-1">
               <IconUserCheck className="h-4 w-4 text-[#268B80]" />
-              <div className="font-semibold text-[#193452]">Supervisor Requests</div>
+              <div className="font-semibold text-[#193452]">FYP Supervisor Request</div>
               <div className="text-[#738196]">{summary?.pending_supervisor_requests ?? 0} pending</div>
             </Link>
             <Link to="/invoices" className="iq-card-hover p-3.5 text-xs space-y-1">

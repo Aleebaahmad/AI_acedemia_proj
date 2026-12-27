@@ -36,7 +36,6 @@ def list_applications(
 async def submit_application(
     file: UploadFile = File(...),
     teacher_name: Optional[str] = Form(default=None),
-    note: Optional[str] = Form(default=None),
     route: Optional[str] = Form(default=None),
     is_urgent: bool = Form(default=False),
     urgency_reason: Optional[str] = Form(default=None),
@@ -51,7 +50,6 @@ async def submit_application(
         filename=file.filename,
         content=content,
         teacher_name=teacher_name,
-        note=note,
         route=route,
         is_urgent=is_urgent,
         urgency_reason=urgency_reason,

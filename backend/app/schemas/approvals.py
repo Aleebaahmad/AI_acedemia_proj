@@ -96,6 +96,33 @@ class SupervisorOptionsOut(BaseModel):
     hods: List[DirectoryEntryOut] = []
 
 
+class ResearchFacultyOut(BaseModel):
+    id: int
+    name: str
+    designation: Optional[str] = None
+    area_of_interest: Optional[str] = None
+    has_email: bool = False
+
+
+class ResearchRequestCreate(BaseModel):
+    faculty_id: Optional[int] = None
+    topic_note: str = ""
+
+
+class ResearchRequestOut(BaseModel):
+    id: int
+    faculty_id: Optional[int] = None
+    faculty_name: Optional[str] = None
+    designation: Optional[str] = None
+    area_of_interest: Optional[str] = None
+    topic_note: str
+    email_subject: str
+    email_body: str
+    sent_at: Optional[datetime] = None
+    status: str
+    created_at: datetime
+
+
 class FacultyOut(BaseModel):
     id: int
     name: str

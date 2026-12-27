@@ -74,7 +74,6 @@ export default function InvoiceActionPage() {
     ? `${application.student_name}${application.student_email ? ` (${application.student_email})` : ""}`
     : "—";
   const fileName = item?.file_name || application?.file_name || "";
-  const messageText = item?.message ?? application?.note ?? "";
   const instructorLabel = (item?.request_type || "invoice") === "invoice" ? "Instructor" : "Supervisor";
   const approveLabel =
     info?.step === "hod" && item?.route === "hod_then_instructor"
@@ -168,11 +167,6 @@ export default function InvoiceActionPage() {
                     {item?.status || application?.status}
                   </span>
                 </div>
-                {messageText && (
-                  <div className="mt-2 border-t border-[#E4EAF1] pt-2 text-[#243247]">
-                    Student message: {messageText}
-                  </div>
-                )}
               </div>
 
               {error && (

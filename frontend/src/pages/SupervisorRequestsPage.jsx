@@ -2,11 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { supervisorRequestsApi } from "../services/api";
 
-const REQUEST_TYPES = [
-  { value: "fyp_supervisor", label: "FYP supervisor" },
-  { value: "research_supervisor", label: "Research supervisor" },
-];
-
 const ROUTES = [
   { value: "instructor_only", label: "Supervisor only" },
   { value: "hod_then_instructor", label: "HOD then Supervisor" },
@@ -55,12 +50,10 @@ export default function SupervisorRequestsPage() {
   const [roleFilter, setRoleFilter] = useState("all");
   const [areaFilter, setAreaFilter] = useState("");
   const [form, setForm] = useState({
-    request_type: "fyp_supervisor",
     route: "instructor_only",
     instructor_id: "",
     co_supervisor_id: "",
     hod_id: "",
-    message: "",
   });
 
   const load = useCallback(() => {
@@ -126,19 +119,14 @@ export default function SupervisorRequestsPage() {
       setError(NO_EMAIL_MESSAGE);
       return;
     }
-    if (!form.message.trim()) {
-      setError("Please write a short message for the supervisor.");
-      return;
-    }
     setSubmitting(true);
     try {
       const created = await supervisorRequestsApi.create({
-        request_type: form.request_type,
+        request_type: "fyp_supervisor",
         route: form.route,
         instructor_id: Number(form.instructor_id),
         co_supervisor_id: form.co_supervisor_id ? Number(form.co_supervisor_id) : null,
         hod_id: form.route === "hod_then_instructor" ? Number(form.hod_id) : null,
-        message: form.message.trim(),
       });
       setSuccess(
         created.status === "Pending at HOD"
@@ -150,7 +138,6 @@ export default function SupervisorRequestsPage() {
         instructor_id: "",
         co_supervisor_id: "",
         hod_id: "",
-        message: "",
       }));
       load();
     } catch (err) {
@@ -163,10 +150,9 @@ export default function SupervisorRequestsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#193452]">Supervisor Requests</h1>
+        <h1 className="text-2xl font-bold text-[#193452]">FYP Supervisor Request</h1>
         <p className="mt-1 text-sm text-[#738196]">
-          Choose a supervisor for your FYP or Research project, pick a co-supervisor if needed, and
-          track your requests.
+          Choose an FYP supervisor, pick a co-supervisor if needed, and track your requests.
         </p>
       </div>
 
@@ -192,7 +178,7 @@ export default function SupervisorRequestsPage() {
           <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-[#193452]">Faculty List</h2>
+                <h2 className="text-base font-semibold text-[#193452]">FYP Faculty List</h2>
                 <p className="mt-1 text-xs text-[#738196]">
                   Supervisor / Co-supervisor can be picked as either role. Co-supervisor can only
                   be picked as Co-supervisor.
@@ -291,26 +277,9 @@ export default function SupervisorRequestsPage() {
           </section>
 
           <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
-            <h2 className="text-base font-semibold text-[#193452]">New Supervisor Request</h2>
+            <h2 className="text-base font-semibold text-[#193452]">New FYP Supervisor Request</h2>
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="request-type" className="block text-xs font-semibold text-[#243247]">
-                    Request type
-                  </label>
-                  <select
-                    id="request-type"
-                    value={form.request_type}
-                    onChange={(event) => setForm({ ...form, request_type: event.target.value })}
-                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
-                  >
-                    {REQUEST_TYPES.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
                 <div>
                   <label htmlFor="request-route" className="block text-xs font-semibold text-[#243247]">
                     Approval route
@@ -379,7 +348,7 @@ export default function SupervisorRequestsPage() {
                   </select>
                 </div>
                 {form.route === "hod_then_instructor" && (
-                  <div className="md:col-span-2">
+                  <div>
                     <label htmlFor="request-hod" className="block text-xs font-semibold text-[#243247]">
                       HOD
                     </label>
@@ -407,20 +376,6 @@ export default function SupervisorRequestsPage() {
                 </div>
               )}
 
-              <div>
-                <label htmlFor="request-message" className="block text-xs font-semibold text-[#243247]">
-                  Short message
-                </label>
-                <textarea
-                  id="request-message"
-                  rows={3}
-                  maxLength={2000}
-                  value={form.message}
-                  onChange={(event) => setForm({ ...form, message: event.target.value })}
-                  placeholder="Write a short message for the supervisor"
-                  className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247] placeholder:text-[#738196]"
-                />
-              </div>
               <div className="flex justify-end">
                 <button
                   type="submit"
@@ -434,7 +389,7 @@ export default function SupervisorRequestsPage() {
           </section>
 
           <section className="rounded-xl border border-[#E4EAF1] bg-white p-5">
-            <h2 className="text-base font-semibold text-[#193452]">My Supervisor Requests</h2>
+            <h2 className="text-base font-semibold text-[#193452]">My FYP Supervisor Requests</h2>
             {loading ? (
               <p className="mt-4 text-sm text-[#738196]">Loading requests...</p>
             ) : requests.length === 0 ? (
@@ -468,7 +423,6 @@ export default function SupervisorRequestsPage() {
                               : ""}
                           </div>
                         )}
-                        <div className="text-xs text-[#243247]">Message: {req.message}</div>
                       </div>
                       <span
                         className={`inline-block shrink-0 rounded border px-2.5 py-1 text-xs font-medium ${statusTone(
