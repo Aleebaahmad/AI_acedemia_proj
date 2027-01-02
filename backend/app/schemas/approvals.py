@@ -15,6 +15,8 @@ class ApprovalItemOut(BaseModel):
     route_label: str
     student_name: Optional[str] = None
     student_email: Optional[str] = None
+    project_id: Optional[int] = None
+    project_title: Optional[str] = None
     hod_name: Optional[str] = None
     hod_email: Optional[str] = None
     instructor_name: Optional[str] = None
@@ -42,6 +44,7 @@ class ApprovalCountsOut(BaseModel):
 class SupervisorRequestCreate(BaseModel):
     request_type: str = ""
     route: str = "instructor_only"
+    project_id: Optional[int] = None
     instructor_id: Optional[int] = None
     co_supervisor_id: Optional[int] = None
     hod_id: Optional[int] = None
@@ -54,6 +57,10 @@ class SupervisorRequestOut(BaseModel):
     type_label: str
     route: str
     route_label: str
+    project_id: Optional[int] = None
+    project_title: Optional[str] = None
+    project_domain: Optional[str] = None
+    project_abstract: Optional[str] = None
     instructor_id: Optional[int] = None
     instructor_name: Optional[str] = None
     instructor_email: Optional[str] = None

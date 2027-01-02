@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { supervisorRequestsApi } from "../services/api";
+import { projectsApi, supervisorRequestsApi } from "../services/api";
 
 const REQUEST_TYPES = [
   { value: "fyp_supervisor", label: "FYP supervisor" },
@@ -47,6 +47,7 @@ export default function SupervisorRequestsPage() {
 
   const [options, setOptions] = useState({ instructors: [], hods: [] });
   const [requests, setRequests] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(isStudent);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -57,6 +58,7 @@ export default function SupervisorRequestsPage() {
   const [form, setForm] = useState({
     request_type: "fyp_supervisor",
     route: "instructor_only",
+    project_id: "",
     instructor_id: "",
     co_supervisor_id: "",
     hod_id: "",
@@ -66,10 +68,15 @@ export default function SupervisorRequestsPage() {
   const load = useCallback(() => {
     if (!isStudent) return;
     setLoading(true);
-    Promise.all([supervisorRequestsApi.options(), supervisorRequestsApi.list()])
-      .then(([opts, reqs]) => {
+    Promise.all([
+      supervisorRequestsApi.options(),
+      supervisorRequestsApi.list(),
+      projectsApi.list().catch(() => []),
+    ])
+      .then(([opts, reqs, projRows]) => {
         setOptions(opts);
         setRequests(reqs);
+        setProjects(projRows);
         setError("");
       })
       .catch((err) => setError(err.message))
@@ -135,6 +142,7 @@ export default function SupervisorRequestsPage() {
       const created = await supervisorRequestsApi.create({
         request_type: form.request_type,
         route: form.route,
+        project_id: form.project_id ? Number(form.project_id) : null,
         instructor_id: Number(form.instructor_id),
         co_supervisor_id: form.co_supervisor_id ? Number(form.co_supervisor_id) : null,
         hod_id: form.route === "hod_then_instructor" ? Number(form.hod_id) : null,
@@ -147,6 +155,7 @@ export default function SupervisorRequestsPage() {
       );
       setForm((prev) => ({
         ...prev,
+        project_id: "",
         instructor_id: "",
         co_supervisor_id: "",
         hod_id: "",
@@ -294,6 +303,27 @@ export default function SupervisorRequestsPage() {
             <h2 className="text-base font-semibold text-[#193452]">New Supervisor Request</h2>
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <label htmlFor="request-project" className="block text-xs font-semibold text-[#243247]">
+                    Link to FYP / Research Project (recommended)
+                  </label>
+                  <select
+                    id="request-project"
+                    value={form.project_id}
+                    onChange={(event) => setForm({ ...form, project_id: event.target.value })}
+                    className="mt-1.5 block w-full rounded-lg border border-[#CBD7E6] bg-[#F7F9FC] px-3 py-2 text-sm text-[#243247]"
+                  >
+                    <option value="">Select one of your projects (optional)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} ({p.domain})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-[#738196]">
+                    Linking a project lets your supervisor review your proposal and automatically tracks progress once accepted.
+                  </p>
+                </div>
                 <div>
                   <label htmlFor="request-type" className="block text-xs font-semibold text-[#243247]">
                     Request type
@@ -448,6 +478,11 @@ export default function SupervisorRequestsPage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
                         <div className="font-medium text-[#193452]">{req.type_label}</div>
+                        {req.project_title && (
+                          <div className="text-xs font-semibold text-[#268B80]">
+                            Project: {req.project_title}
+                          </div>
+                        )}
                         <div className="text-xs text-[#738196]">
                           Route: {req.route_label}
                         </div>

@@ -1,9 +1,11 @@
 """Authentication routes supporting local accounts and Supabase JWT session syncing."""
 
+import hashlib
 import json
+import secrets
 import uuid
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -16,7 +18,7 @@ from app.core.security import (
 )
 from app.database.session import get_db
 from app.models.invoices import Instructor
-from app.models.research import FacultyAccessRequest, Notification, User
+from app.models.research import FacultyAccessRequest, Notification, PasswordResetToken, User
 from app.schemas.approvals import FacultyEmailUpdate, FacultyOut
 from app.schemas.research import (
     AuthConfigOut,
@@ -24,12 +26,17 @@ from app.schemas.research import (
     FacultyAccessDecisionRequest,
     FacultyAccessRequestCreate,
     FacultyAccessRequestOut,
+    FacultyRegisterRequest,
+    ForgotPasswordRequest,
     ProfileUpdateRequest,
+    ResetPasswordConfirmRequest,
+    ResetPasswordResponse,
     RoleUpdateRequest,
     UserLoginRequest,
     UserOut,
     UserRegisterRequest,
 )
+from app.services import invoice_service
 
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
@@ -58,12 +65,59 @@ def _serialize_user(user: User) -> UserOut:
     )
 
 
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _ensure_instructor_for_user(
+    db: Session,
+    user: User,
+    *,
+    role: str = "teacher",
+    instructor_type: str = "supervisor",
+    designation: str | None = None,
+    area_of_interest: str | None = None,
+) -> Instructor:
+    """Create or link an Instructor directory row for a faculty login account."""
+    existing = db.query(Instructor).filter(Instructor.user_id == user.id).first()
+    if existing is not None:
+        return existing
+    by_email = db.query(Instructor).filter(Instructor.email == user.email).first()
+    if by_email is not None and by_email.user_id is None:
+        by_email.user_id = user.id
+        by_email.department = by_email.department or user.department
+        by_email.designation = by_email.designation or designation
+        by_email.area_of_interest = by_email.area_of_interest or area_of_interest
+        if role == "hod":
+            by_email.role = "hod"
+        return by_email
+    row = Instructor(
+        name=user.full_name,
+        email=user.email,
+        role="hod" if role == "hod" else "teacher",
+        department=user.department,
+        user_id=user.id,
+        instructor_type="co_supervisor" if instructor_type == "co_supervisor" else "supervisor",
+        designation=designation or ("HOD" if role == "hod" else "Faculty Member"),
+        area_of_interest=area_of_interest,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def _is_valid_email(email: str) -> bool:
+    parts = email.split("@")
+    return len(parts) == 2 and bool(parts[0]) and "." in parts[1] and not parts[1].startswith(".") and not parts[1].endswith(".")
+
+
 @router.get("/config", response_model=AuthConfigOut)
 def get_auth_config() -> AuthConfigOut:
     """Expose non-secret authentication capabilities to the frontend."""
     return AuthConfigOut(
         local_auth_enabled=True,
         supabase_enabled=settings.supabase_configured,
+        smtp_configured=settings.smtp_configured,
         database_backend=settings.database_backend,
     )
 
@@ -99,12 +153,92 @@ def register_user(payload: UserRegisterRequest, db: Session = Depends(get_db)) -
     return AuthResponse(access_token=token, user=_serialize_user(user))
 
 
+@router.post("/faculty-register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def register_faculty(payload: FacultyRegisterRequest, db: Session = Depends(get_db)) -> AuthResponse:
+    """Register a standard faculty account (supervisor or co_supervisor) with immediate login.
+
+    Elevated departmental roles (HOD, Coordinator, Administrator) cannot be self-assigned here
+    and must use /faculty-request for administrator approval.
+    """
+    normalized_email = payload.email.strip().lower()
+    if not _is_valid_email(normalized_email):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid email address.")
+
+    if db.query(User).filter(User.email == normalized_email).first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    assigned_role = payload.role if payload.role in ("supervisor", "co_supervisor") else "supervisor"
+    user = User(
+        id=str(uuid.uuid4()),
+        email=normalized_email,
+        full_name=payload.full_name.strip(),
+        institution=payload.institution.strip() if payload.institution else None,
+        department=payload.department.strip() if payload.department else None,
+        research_interests=payload.area_of_interest.strip() if payload.area_of_interest else None,
+        role=assigned_role,
+        is_verified=True,
+        password_hash=hash_password(payload.password),
+        auth_provider="local",
+    )
+    db.add(user)
+    db.flush()
+
+    _ensure_instructor_for_user(
+        db,
+        user,
+        role="teacher",
+        instructor_type=assigned_role,
+        designation=payload.designation.strip() if payload.designation else None,
+        area_of_interest=payload.area_of_interest.strip() if payload.area_of_interest else None,
+    )
+
+    # Mark any matching pending request as approved so there are no stale duplicate records.
+    db.query(FacultyAccessRequest).filter(
+        FacultyAccessRequest.email == normalized_email,
+        FacultyAccessRequest.status == "pending",
+        FacultyAccessRequest.requested_role.in_(("supervisor", "co_supervisor")),
+    ).update({"status": "approved", "reviewed_at": datetime.now(timezone.utc)})
+
+    db.add(
+        Notification(
+            user_id=user.id,
+            title="Welcome to AcademiaIQ Faculty Portal",
+            message="Your faculty account is active and visible in the supervisor directory.",
+            category="system",
+            link="/faculty/dashboard",
+        )
+    )
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token({"sub": user.id, "email": user.email, "role": user.role})
+    return AuthResponse(access_token=token, user=_serialize_user(user))
+
+
 @router.post("/login", response_model=AuthResponse)
 def login_user(payload: UserLoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
-    """Authenticate an existing researcher with email and password."""
+    """Authenticate an existing student or faculty account with email and password."""
     normalized_email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == normalized_email).first()
     if not user or not verify_password(payload.password, user.password_hash):
+        # Provide clear guidance only when BOTH email and password match a pending faculty request.
+        pending = (
+            db.query(FacultyAccessRequest)
+            .filter(
+                FacultyAccessRequest.email == normalized_email,
+                FacultyAccessRequest.status == "pending",
+            )
+            .order_by(FacultyAccessRequest.created_at.desc())
+            .first()
+        )
+        if pending and verify_password(payload.password, pending.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your elevated faculty access request is pending administrator approval.",
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -112,6 +246,166 @@ def login_user(payload: UserLoginRequest, db: Session = Depends(get_db)) -> Auth
 
     token = create_access_token({"sub": user.id, "email": user.email, "role": user.role})
     return AuthResponse(access_token=token, user=_serialize_user(user))
+
+
+@router.post("/forgot-password", response_model=ResetPasswordResponse)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> ResetPasswordResponse:
+    """Generate a single-use expiring password reset token and email it (or log in DEV mode).
+
+    Always returns the same generic response so account existence is never exposed.
+    """
+    normalized_email = payload.email.strip().lower()
+    if not _is_valid_email(normalized_email):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please enter a valid email address.",
+        )
+
+    generic_message = (
+        "If an account with that email exists, a password reset link has been sent."
+    )
+    user = db.query(User).filter(User.email == normalized_email).first()
+    if user is None:
+        return ResetPasswordResponse(
+            message=generic_message,
+            delivery_mode="smtp" if settings.smtp_configured else "dev_console",
+        )
+
+    # Invalidate prior unused tokens for this user.
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used.is_(False),
+    ).update({"used": True})
+
+    raw_token = secrets.token_urlsafe(32)
+    ttl_minutes = max(5, int(settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES or 30))
+    record = PasswordResetToken(
+        user_id=user.id,
+        token_hash=_hash_reset_token(raw_token),
+        used=False,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=ttl_minutes),
+    )
+    db.add(record)
+    db.commit()
+
+    base_url = settings.FRONTEND_URL.strip().rstrip("/") or "http://localhost:5173"
+    reset_url = f"{base_url}/reset-password?token={raw_token}"
+    subject = "AcademiaIQ — Reset your password"
+    body = (
+        f"Hello {user.full_name},\n\n"
+        f"We received a request to reset your AcademiaIQ password.\n"
+        f"Open this link to choose a new password (expires in {ttl_minutes} minutes):\n\n"
+        f"{reset_url}\n\n"
+        f"If you did not request a password reset, you can safely ignore this email."
+    )
+    html_body = (
+        f"<div style='font-family:Inter,Segoe UI,Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;"
+        f"border:1px solid #E4EAF1;border-radius:12px;background:#FFFFFF;color:#243247;'>"
+        f"<h2 style='margin:0 0 12px;color:#193452;'>Reset your AcademiaIQ password</h2>"
+        f"<p style='font-size:14px;line-height:1.6;'>Hello {user.full_name},</p>"
+        f"<p style='font-size:14px;line-height:1.6;'>Click the button below to set a new password. "
+        f"This link is single-use and expires in <strong>{ttl_minutes} minutes</strong>.</p>"
+        f"<p style='margin:24px 0;'><a href='{reset_url}' style='background:#376DB2;color:#FFFFFF;"
+        f"text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;font-size:14px;"
+        f"display:inline-block;'>Reset Password</a></p>"
+        f"<p style='font-size:12px;color:#738196;'>If you did not request this, you can safely ignore this email.</p>"
+        f"</div>"
+    )
+    try:
+        invoice_service.send_email(
+            to_email=user.email,
+            subject=subject,
+            body=body,
+            html_body=html_body,
+        )
+    except Exception:
+        # Avoid leaking SMTP internals or account existence; log server-side only.
+        pass
+
+    return ResetPasswordResponse(
+        message=generic_message,
+        delivery_mode="smtp" if settings.smtp_configured else "dev_console",
+    )
+
+
+@router.get("/reset-password/validate")
+def validate_reset_token(
+    token: str = Query(..., min_length=16, max_length=256),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Check whether a password reset token is valid, unused, and unexpired."""
+    record = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == _hash_reset_token(token.strip()))
+        .first()
+    )
+    if record is None:
+        return {"valid": False, "message": "This password reset link is invalid."}
+    if record.used:
+        return {"valid": False, "message": "This password reset link has already been used."}
+    if invoice_service.as_utc(record.expires_at) < datetime.now(timezone.utc):
+        record.used = True
+        db.commit()
+        return {"valid": False, "message": "This password reset link has expired. Please request a new one."}
+    return {"valid": True, "message": "Token is valid. Enter your new password."}
+
+
+@router.post("/reset-password", response_model=ResetPasswordResponse)
+def confirm_reset_password(
+    payload: ResetPasswordConfirmRequest,
+    db: Session = Depends(get_db),
+) -> ResetPasswordResponse:
+    """Consume a valid single-use reset token and update the account's password hash."""
+    record = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == _hash_reset_token(payload.token.strip()))
+        .first()
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This password reset link is invalid.",
+        )
+    if record.used:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This password reset link has already been used.",
+        )
+    if invoice_service.as_utc(record.expires_at) < datetime.now(timezone.utc):
+        record.used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This password reset link has expired. Please request a new one.",
+        )
+
+    user = db.get(User, record.user_id)
+    if user is None:
+        record.used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account not found.",
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    record.used = True
+    # Invalidate all remaining unused reset tokens for this user.
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used.is_(False),
+    ).update({"used": True})
+    db.add(
+        Notification(
+            user_id=user.id,
+            title="Password updated",
+            message="Your AcademiaIQ account password was changed successfully.",
+            category="system",
+            link="/settings",
+        )
+    )
+    db.commit()
+    return ResetPasswordResponse(message="Password updated successfully. You can now sign in with your new password.")
 
 
 @router.get("/me", response_model=UserOut)
@@ -222,6 +516,14 @@ def approve_faculty_access_request(
     )
     db.add(new_user)
     db.flush()
+
+    _ensure_instructor_for_user(
+        db,
+        new_user,
+        role="hod" if assigned_role == "hod" else "teacher",
+        instructor_type="co_supervisor" if assigned_role == "co_supervisor" else "supervisor",
+        designation=req.designation,
+    )
 
     req.status = "approved"
     req.review_note = payload.note.strip() if payload.note else None

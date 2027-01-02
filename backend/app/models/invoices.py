@@ -121,6 +121,9 @@ class SupervisorRequest(Base):
     student_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    project_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("projects.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     request_type: Mapped[str] = mapped_column(String(20), nullable=False)
     route: Mapped[str] = mapped_column(
         String(30), default="instructor_only", nullable=False

@@ -101,6 +101,13 @@ export function AuthProvider({ children }) {
     return { user: data.user, requiresEmailConfirmation: false };
   };
 
+  const facultyRegister = async (payload) => {
+    const data = await authApi.facultyRegister(payload);
+    setStoredToken(data.access_token);
+    setUser(data.user);
+    return data.user;
+  };
+
   const completeCallbackToken = async (accessToken) => {
     setStoredToken(accessToken);
     const profile = await authApi.me();
@@ -108,18 +115,20 @@ export function AuthProvider({ children }) {
     return profile;
   };
 
-  const sendPasswordReset = async (email) => {
-    if (!supabaseConfig.enabled) {
-      throw new Error("Email password recovery is not configured. Contact your administrator.");
+  const sendPasswordReset = async (email, useSupabase = false) => {
+    if (useSupabase && supabaseConfig.enabled) {
+      await requestPasswordReset(supabaseConfig, email);
+      return { message: "If an account exists for that email, a password reset link has been sent.", delivery_mode: "supabase" };
     }
-    await requestPasswordReset(supabaseConfig, email);
+    return authApi.forgotPassword(email);
   };
 
-  const resetPassword = async (accessToken, password) => {
-    if (!supabaseConfig.enabled) {
-      throw new Error("Password reset is not configured.");
+  const resetPassword = async (accessToken, password, useSupabase = false) => {
+    if (useSupabase && supabaseConfig.enabled) {
+      await updateSupabasePassword(supabaseConfig, accessToken, password);
+      return { message: "Password updated successfully." };
     }
-    await updateSupabasePassword(supabaseConfig, accessToken, password);
+    return authApi.resetPassword(accessToken, password);
   };
 
   const logout = () => {
@@ -140,6 +149,7 @@ export function AuthProvider({ children }) {
         configError,
         login,
         register,
+        facultyRegister,
         logout,
         refreshSession,
         sessionExpired,

@@ -25,7 +25,7 @@ from app.models.invoices import (
     SupervisorRequestToken,
     utc_now,
 )
-from app.models.research import User
+from app.models.research import Notification, Project, User
 from app.schemas.approvals import (
     ApprovalCountsOut,
     ApprovalItemOut,
@@ -133,12 +133,17 @@ def serialize_supervisor_request(db: Session, request: SupervisorRequest) -> Sup
         if request.co_supervisor_id
         else None
     )
+    project = db.get(Project, request.project_id) if getattr(request, "project_id", None) else None
     return SupervisorRequestOut(
         id=request.id,
         request_type=request.request_type,
         type_label=REQUEST_TYPE_LABELS.get(request.request_type, request.request_type),
         route=request.route,
         route_label=invoice_service.ROUTE_LABELS.get(request.route, request.route),
+        project_id=project.id if project else None,
+        project_title=project.title if project else None,
+        project_domain=project.domain if project else None,
+        project_abstract=(project.abstract[:300] + "..." if project and len(project.abstract) > 300 else (project.abstract if project else None)),
         instructor_id=instructor.id if instructor else None,
         instructor_name=instructor.name if instructor else None,
         instructor_email=instructor.email if instructor else None,
@@ -170,6 +175,8 @@ def serialize_supervisor_item(db: Session, request: SupervisorRequest) -> Approv
         route_label=data.route_label,
         student_name=data.student_name,
         student_email=data.student_email,
+        project_id=data.project_id,
+        project_title=data.project_title,
         hod_name=data.hod_name,
         hod_email=data.hod_email,
         instructor_name=data.instructor_name,
@@ -394,8 +401,22 @@ def submit_supervisor_request(
     co_supervisor_id: Optional[int],
     hod_id: Optional[int],
     message: Optional[str],
+    project_id: Optional[int] = None,
 ) -> SupervisorRequestOut:
     invoice_service.ensure_student(current_user)
+
+    linked_project: Optional[Project] = None
+    if project_id is not None:
+        linked_project = (
+            db.query(Project)
+            .filter(Project.id == project_id, Project.user_id == current_user.id)
+            .first()
+        )
+        if linked_project is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Selected project not found.",
+            )
 
     selected_type = (request_type or "").strip()
     if selected_type not in SUPERVISOR_TYPES:
@@ -459,8 +480,25 @@ def submit_supervisor_request(
                 detail="Choose a valid HOD for the HOD then Instructor route.",
             )
 
-    if not invoice_service.has_email(supervisor) or (
-        hod is not None and not invoice_service.has_email(hod)
+    # Prevent duplicate pending request to the same supervisor for the same project/type.
+    dup_query = db.query(SupervisorRequest).filter(
+        SupervisorRequest.student_id == current_user.id,
+        SupervisorRequest.instructor_id == supervisor.id,
+        SupervisorRequest.request_type == selected_type,
+        SupervisorRequest.status.in_((STATUS_PENDING_HOD, STATUS_PENDING_INSTRUCTOR)),
+    )
+    if linked_project is not None:
+        dup_query = dup_query.filter(SupervisorRequest.project_id == linked_project.id)
+    if dup_query.first() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You already have a pending supervision request with this faculty member.",
+        )
+
+    needs_email = not (supervisor.user_id is not None and (hod is None or hod.user_id is not None))
+    if needs_email and (
+        not invoice_service.has_email(supervisor)
+        or (hod is not None and not invoice_service.has_email(hod))
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -469,6 +507,7 @@ def submit_supervisor_request(
 
     request = SupervisorRequest(
         student_id=current_user.id,
+        project_id=linked_project.id if linked_project is not None else None,
         request_type=selected_type,
         route=selected_route,
         instructor_id=supervisor.id,
@@ -484,17 +523,24 @@ def submit_supervisor_request(
     db.add(request)
     try:
         db.flush()
-        if selected_route == ROUTE_HOD_THEN_INSTRUCTOR:
-            token = _new_request_token(db, request.id, "hod")
+        target_recipient = hod if selected_route == ROUTE_HOD_THEN_INSTRUCTOR else supervisor
+        step = "hod" if selected_route == ROUTE_HOD_THEN_INSTRUCTOR else "teacher"
+        if invoice_service.has_email(target_recipient):
+            token = _new_request_token(db, request.id, step)
             db.flush()
             _send_supervisor_email(
-                db, request, hod, current_user, token.token, "hod"
+                db, request, target_recipient, current_user, token.token, step
             )
-        else:
-            token = _new_request_token(db, request.id, "teacher")
-            db.flush()
-            _send_supervisor_email(
-                db, request, supervisor, current_user, token.token, "teacher"
+        if target_recipient and target_recipient.user_id:
+            proj_suffix = f" for “{linked_project.title}”" if linked_project else ""
+            db.add(
+                Notification(
+                    user_id=target_recipient.user_id,
+                    title=f"New {REQUEST_TYPE_LABELS.get(selected_type, 'supervision')} request",
+                    message=f"{current_user.full_name} sent a supervision request{proj_suffix}.",
+                    category="supervision",
+                    link="/faculty/requests",
+                )
             )
         db.commit()
         db.refresh(request)
@@ -568,9 +614,46 @@ def _approve_request_at_instructor(
     request.status = STATUS_APPROVED
     request.approved_by_instructor = request.instructor_id
     request.updated_at = utc_now()
+
+    instructor = db.get(Instructor, request.instructor_id) if request.instructor_id else None
+    co_sup = db.get(Instructor, request.co_supervisor_id) if request.co_supervisor_id else None
+    linked_project = db.get(Project, request.project_id) if request.project_id else None
+
+    if linked_project is not None:
+        if instructor and instructor.user_id:
+            linked_project.supervisor_id = instructor.user_id
+        if co_sup and co_sup.user_id:
+            linked_project.co_supervisor_id = co_sup.user_id
+        if linked_project.review_status == "pending":
+            linked_project.review_status = "in_review"
+    elif instructor and instructor.user_id:
+        # Also notify student cleanly; keep project linking explicit when project_id is provided.
+        pass
+
+    sup_name = instructor.name if instructor else "your supervisor"
+    proj_hint = f" for “{linked_project.title}”" if linked_project else ""
+    db.add(
+        Notification(
+            user_id=request.student_id,
+            title="Supervision request accepted",
+            message=f"{sup_name} accepted your {REQUEST_TYPE_LABELS.get(request.request_type, 'supervision')} request{proj_hint}.",
+            category="supervision",
+            link=f"/projects/{linked_project.id}" if linked_project else "/supervisor-requests",
+        )
+    )
+    if co_sup and co_sup.user_id:
+        db.add(
+            Notification(
+                user_id=co_sup.user_id,
+                title="Assigned as Co-supervisor",
+                message=f"You have been assigned as co-supervisor{proj_hint}.",
+                category="supervision",
+                link="/faculty/students",
+            )
+        )
     db.commit()
     return ActionResponse(
-        message="Request approved. The student can now see the Approved status.",
+        message="Request approved. The student is now assigned to you and notified.",
         status=STATUS_APPROVED,
     )
 
@@ -592,11 +675,45 @@ def _reject_supervisor_request(
     request.rejected_by = rejected_by_id
     request.updated_at = utc_now()
     _invalidate_request_tokens(db, request.id)
+    rejector = db.get(Instructor, rejected_by_id) if rejected_by_id else None
+    who = rejector.name if rejector else "Faculty"
+    db.add(
+        Notification(
+            user_id=request.student_id,
+            title="Supervision request declined",
+            message=f"{who} declined your request: {clean_note[:180]}",
+            category="supervision",
+            link="/supervisor-requests",
+        )
+    )
     db.commit()
     return ActionResponse(
         message="Request rejected. The student can now see your note.",
         status=STATUS_REJECTED,
     )
+
+
+def list_faculty_supervision_requests(
+    db: Session, current_user: User, status_filter: str = ""
+) -> List[SupervisorRequestOut]:
+    """List incoming and historical supervision requests addressed to this faculty member."""
+    instructor, _role = invoice_service.ensure_approver(db, current_user)
+    query = db.query(SupervisorRequest).filter(
+        or_(
+            SupervisorRequest.instructor_id == instructor.id,
+            SupervisorRequest.co_supervisor_id == instructor.id,
+            SupervisorRequest.hod_id == instructor.id,
+        )
+    )
+    sf = status_filter.strip().lower()
+    if sf == "pending":
+        query = query.filter(SupervisorRequest.status.in_((STATUS_PENDING_HOD, STATUS_PENDING_INSTRUCTOR)))
+    elif sf == "approved":
+        query = query.filter(SupervisorRequest.status == STATUS_APPROVED)
+    elif sf == "rejected":
+        query = query.filter(SupervisorRequest.status == STATUS_REJECTED)
+    rows = query.order_by(SupervisorRequest.updated_at.desc()).all()
+    return [serialize_supervisor_request(db, row) for row in rows]
 
 
 # ---------------------------------------------------------------------------

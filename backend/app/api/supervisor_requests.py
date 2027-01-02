@@ -56,4 +56,5 @@ def create_supervisor_request(
         co_supervisor_id=payload.co_supervisor_id,
         hod_id=payload.hod_id,
         message=payload.message,
+        project_id=payload.project_id,
     )

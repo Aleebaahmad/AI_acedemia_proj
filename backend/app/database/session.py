@@ -151,7 +151,7 @@ def _migrate_sqlite_applications() -> None:
 
 
 def _migrate_sqlite_supervisor_requests() -> None:
-    """Add the optional co-supervisor column to an existing SQLite database."""
+    """Add optional co-supervisor and project columns to an existing SQLite database."""
     if not settings.effective_database_url.startswith("sqlite"):
         return
     with engine.begin() as conn:
@@ -163,6 +163,11 @@ def _migrate_sqlite_supervisor_requests() -> None:
             conn.exec_driver_sql(
                 "ALTER TABLE supervisor_requests ADD COLUMN co_supervisor_id INTEGER "
                 "REFERENCES instructors(id) ON DELETE SET NULL"
+            )
+        if columns and "project_id" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE supervisor_requests ADD COLUMN project_id INTEGER "
+                "REFERENCES projects(id) ON DELETE SET NULL"
             )
 
 

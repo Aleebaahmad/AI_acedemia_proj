@@ -119,6 +119,8 @@ export const authApi = {
   getConfig: () => apiRequest("/api/v1/auth/config"),
   register: (payload) =>
     apiRequest("/api/v1/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  facultyRegister: (payload) =>
+    apiRequest("/api/v1/auth/faculty-register", { method: "POST", body: JSON.stringify(payload) }),
   login: (payload) =>
     apiRequest("/api/v1/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => apiRequest("/api/v1/auth/me"),
@@ -126,6 +128,15 @@ export const authApi = {
     apiRequest("/api/v1/auth/profile", { method: "PATCH", body: JSON.stringify(payload) }),
   facultyRequest: (payload) =>
     apiRequest("/api/v1/auth/faculty-request", { method: "POST", body: JSON.stringify(payload) }),
+  forgotPassword: (email) =>
+    apiRequest("/api/v1/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
+  validateResetToken: (token) =>
+    apiRequest(`/api/v1/auth/reset-password/validate?token=${encodeURIComponent(token)}`),
+  resetPassword: (token, newPassword) =>
+    apiRequest("/api/v1/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password: newPassword }),
+    }),
 };
 
 export const dashboardApi = {
@@ -144,6 +155,9 @@ export const projectsApi = {
   revisions: (id) => apiRequest(`/api/v1/projects/${id}/revisions`),
   reviews: (id) => apiRequest(`/api/v1/projects/${id}/reviews`),
   supervisionNotes: (id) => apiRequest(`/api/v1/faculty/supervision/${id}/notes`),
+  documents: (id) => apiRequest(`/api/v1/faculty/supervision/${id}/documents`),
+  submitUpdate: (id, payload) =>
+    apiRequest(`/api/v1/projects/${id}/updates`, { method: "POST", body: JSON.stringify(payload) }),
 };
 
 export const analysisApi = {
@@ -213,6 +227,24 @@ export const facultyApi = {
   notes: (projectId) => apiRequest(`/api/v1/faculty/supervision/${projectId}/notes`),
   addNote: (projectId, payload) =>
     apiRequest(`/api/v1/faculty/supervision/${projectId}/notes`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateNote: (projectId, noteId, payload) =>
+    apiRequest(`/api/v1/faculty/supervision/${projectId}/notes/${noteId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  projectDocuments: (projectId) => apiRequest(`/api/v1/faculty/supervision/${projectId}/documents`),
+  updateProgress: (projectId, payload) =>
+    apiRequest(`/api/v1/faculty/proposals/${projectId}/progress`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  supervisionRequests: (statusFilter = "") =>
+    apiRequest(`/api/v1/faculty/supervision-requests${statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : ""}`),
+  decideSupervisionRequest: (requestId, payload) =>
+    apiRequest(`/api/v1/faculty/supervision-requests/${requestId}/decision`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { isFacultyUser } from "../components/ProtectedRoute";
 import { approvalsApi, invoicesApi } from "../services/api";
 
 const INSTRUCTOR_TYPE_LABELS = {
@@ -42,7 +43,7 @@ export default function ApprovalsPage() {
   const role = (user?.role || "").trim().toLowerCase();
   const isHod = role === "hod";
   const isInstructor = role === "instructor";
-  const allowed = isHod || isInstructor;
+  const allowed = isFacultyUser(user);
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(allowed);

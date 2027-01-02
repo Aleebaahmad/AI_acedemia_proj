@@ -32,12 +32,20 @@ export default function ProjectDetailPage() {
   const [revisions, setRevisions] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({});
+  const [updateForm, setUpdateForm] = useState({
+    update_type: "update",
+    title: "",
+    content: "",
+    progress_percent: "",
+  });
+  const [postingUpdate, setPostingUpdate] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -47,13 +55,15 @@ export default function ProjectDetailPage() {
       projectsApi.revisions(id).catch(() => []),
       projectsApi.reviews(id).catch(() => []),
       projectsApi.supervisionNotes(id).catch(() => []),
+      projectsApi.documents(id).catch(() => []),
     ])
-      .then(([data, revData, reviewData, noteData]) => {
+      .then(([data, revData, reviewData, noteData, docData]) => {
         if (!active) return;
         setProject(data);
         setRevisions(revData);
         setReviews(reviewData);
         setNotes(noteData);
+        setDocuments(docData);
         setEditForm({
           title: data.title,
           domain: data.domain,
@@ -128,6 +138,34 @@ export default function ProjectDetailPage() {
     }
   };
 
+  const handlePostUpdate = async (e) => {
+    e.preventDefault();
+    setPostingUpdate(true);
+    setError("");
+    setSuccess("");
+    try {
+      const payload = {
+        update_type: updateForm.update_type,
+        title: updateForm.title.trim(),
+        content: updateForm.content.trim(),
+      };
+      if (updateForm.progress_percent !== "") {
+        payload.progress_percent = Number(updateForm.progress_percent);
+      }
+      const created = await projectsApi.submitUpdate(id, payload);
+      setNotes((prev) => [created, ...prev]);
+      if (created.progress_percent !== undefined) {
+        setProject((prev) => ({ ...prev, progress_percent: created.progress_percent }));
+      }
+      setUpdateForm({ update_type: "update", title: "", content: "", progress_percent: "" });
+      setSuccess("Progress update posted and your supervisor has been notified.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPostingUpdate(false);
+    }
+  };
+
   if (loading) {
     return <div className="iq-card p-8 text-center text-sm text-[#738196]">Loading FYP workspace...</div>;
   }
@@ -156,6 +194,8 @@ export default function ProjectDetailPage() {
           <p className="mt-1 text-xs text-[#738196]">
             {project.domain} &middot; {project.department || "Computer Science"} &middot; Version {project.version || 1}
             {project.deadline ? ` · Deadline: ${project.deadline}` : ""}
+            {project.supervisor_name ? ` · Supervisor: ${project.supervisor_name}` : ""}
+            {project.co_supervisor_name ? ` · Co-supervisor: ${project.co_supervisor_name}` : ""}
           </p>
         </div>
 
@@ -301,6 +341,66 @@ export default function ProjectDetailPage() {
           </div>
         )}
       </section>
+
+      {/* Student Progress Update Form */}
+      <form onSubmit={handlePostUpdate} className="iq-card p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[#193452]">Submit Progress Update / Revision Response</h2>
+            <p className="text-xs text-[#738196]">Share milestones or respond to faculty feedback. Assigned supervisors are notified automatically.</p>
+          </div>
+          {!project.supervisor_name && (
+            <Link to="/supervisor-requests" className="text-xs font-semibold text-[#268B80] hover:underline">
+              Assign a Supervisor &rarr;
+            </Link>
+          )}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="iq-label">Update Type</label>
+            <select className="iq-input py-2 text-xs" value={updateForm.update_type} onChange={(e) => setUpdateForm({ ...updateForm, update_type: e.target.value })}>
+              <option value="update">Progress Update</option>
+              <option value="submission">Milestone Submission</option>
+              <option value="revision">Revision Response</option>
+            </select>
+          </div>
+          <div>
+            <label className="iq-label">Title *</label>
+            <input required minLength={2} className="iq-input py-2 text-xs" value={updateForm.title} onChange={(e) => setUpdateForm({ ...updateForm, title: e.target.value })} placeholder="e.g., Completed dataset preprocessing" />
+          </div>
+          <div>
+            <label className="iq-label">Progress % (optional)</label>
+            <input type="number" min={0} max={100} className="iq-input py-2 text-xs" value={updateForm.progress_percent} onChange={(e) => setUpdateForm({ ...updateForm, progress_percent: e.target.value })} placeholder={String(project.progress_percent ?? 0)} />
+          </div>
+        </div>
+        <div>
+          <label className="iq-label">Update Details *</label>
+          <textarea required minLength={5} rows={2} className="iq-input text-xs" value={updateForm.content} onChange={(e) => setUpdateForm({ ...updateForm, content: e.target.value })} placeholder="Summarize completed work, links, or responses to requested changes..." />
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" disabled={postingUpdate} className="iq-btn-accent text-xs py-2 px-4">
+            {postingUpdate ? "Posting Update..." : "Post Progress Update"}
+          </button>
+        </div>
+      </form>
+
+      {/* Linked Uploaded Documents */}
+      {documents.length > 0 && (
+        <section className="iq-card p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#193452]">Linked Documents ({documents.length})</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            {documents.map((d) => (
+              <div key={d.id} className="rounded-xl border border-[#E4EAF1] bg-[#F7F9FC] p-3.5 space-y-1">
+                <div className="flex justify-between gap-2 font-semibold text-[#193452]">
+                  <span className="truncate">{d.filename}</span>
+                  <StatusPill status={`${d.duplication_score}% overlap`} />
+                </div>
+                <div className="text-[#738196]">{d.file_type.toUpperCase()} &middot; {d.word_count} words</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Supervision Notes & Revision History */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

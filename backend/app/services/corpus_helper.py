@@ -108,7 +108,12 @@ def run_full_project_analysis(
     }
 
 
-def serialize_project(proj: Project, owner_name: Optional[str] = None) -> ProjectOut:
+def serialize_project(
+    proj: Project,
+    owner_name: Optional[str] = None,
+    supervisor_name: Optional[str] = None,
+    co_supervisor_name: Optional[str] = None,
+) -> ProjectOut:
     """Convert a Project ORM row to ProjectOut with parsed JSON summary."""
     summary_dict: Optional[Dict[str, Any]] = None
     if proj.analysis_summary:
@@ -134,7 +139,9 @@ def serialize_project(proj: Project, owner_name: Optional[str] = None) -> Projec
         status=proj.status,
         review_status=getattr(proj, "review_status", "pending") or "pending",
         supervisor_id=getattr(proj, "supervisor_id", None),
+        supervisor_name=supervisor_name,
         co_supervisor_id=getattr(proj, "co_supervisor_id", None),
+        co_supervisor_name=co_supervisor_name,
         is_public_repository=bool(getattr(proj, "is_public_repository", False)),
         deadline=getattr(proj, "deadline", None),
         progress_percent=int(getattr(proj, "progress_percent", 0) or 0),

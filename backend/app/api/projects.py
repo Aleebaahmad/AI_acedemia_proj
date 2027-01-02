@@ -141,7 +141,14 @@ def get_project(
     """Fetch a single project owned by the caller or authorized for their faculty role."""
     proj = _get_readable_project(db, project_id, current_user)
     owner = db.get(User, proj.user_id)
-    return serialize_project(proj, owner_name=owner.full_name if owner else None)
+    sup = db.get(User, proj.supervisor_id) if proj.supervisor_id else None
+    co_sup = db.get(User, proj.co_supervisor_id) if proj.co_supervisor_id else None
+    return serialize_project(
+        proj,
+        owner_name=owner.full_name if owner else None,
+        supervisor_name=sup.full_name if sup else None,
+        co_supervisor_name=co_sup.full_name if co_sup else None,
+    )
 
 
 @router.put("/{project_id}", response_model=ProjectOut)

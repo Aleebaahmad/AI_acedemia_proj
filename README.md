@@ -47,23 +47,35 @@ Both portals operate on persisted database records, strict backend role-based ac
 
 ## Authentication & Security Rules
 
-1. Public registration (`POST /api/v1/auth/register`) **always creates a `student` account** and ignores any role elevation attempt.
-2. Public faculty signup is replaced by **Faculty Access Request** (`POST /api/v1/auth/faculty-request`). Accounts remain pending and cannot log in until approved by an administrator.
-3. Supervisors and co-supervisors can only access proposals, students, and supervision notes explicitly assigned to them.
-4. Cross-student private projects are isolated (`404` for unauthorized viewers); only approved public repository items (`is_public_repository=true`) are shared in corpus comparisons and repository search.
-5. Student Voice coordinator analytics enforce `FEEDBACK_MIN_AGGREGATION` and strip all user/account identifiers.
-6. Faculty directory email addresses are hidden from non-administrator accounts.
+1. **Student registration** (`POST /api/v1/auth/register`) always creates a `student` account and ignores any role elevation attempt.
+2. **Faculty registration** (`POST /api/v1/auth/faculty-register`) creates an active `supervisor` or `co_supervisor` account immediately and auto-links a directory profile so students can discover and request supervision. Elevated departmental roles (`hod`, `coordinator`, `administrator`) **cannot** be self-assigned.
+3. **Elevated faculty access requests** (`POST /api/v1/auth/faculty-request`) remain pending until approved by an administrator.
+4. **Password recovery** (`POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/reset-password/validate`, `POST /api/v1/auth/reset-password`) works for both Student and Faculty accounts using single-use, expiring, SHA-256 hashed tokens (`PASSWORD_RESET_TOKEN_EXPIRE_MINUTES=30`). Generic responses prevent account enumeration. Emails send over SMTP when configured, or print to the backend console in DEV mode.
+5. Supervisors and co-supervisors can only access proposals, supervision requests, students, documents, and supervision notes explicitly assigned to them.
+6. Cross-student private projects are isolated (`404` for unauthorized viewers); only approved public repository items (`is_public_repository=true`) are shared in corpus comparisons and repository search.
+7. Student Voice coordinator analytics enforce `FEEDBACK_MIN_AGGREGATION` and strip all user/account identifiers.
+8. Faculty directory email addresses are hidden from non-administrator accounts.
 
 ## Local Setup
 
 ### Backend
+Install Python 3.13 (the version used by CI), then run these commands in
+Windows PowerShell from the repository root:
+
 ```powershell
 cd backend
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-copy .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
+
+The virtual environment is created inside `backend\.venv`, and the dependency
+install reads `backend\requirements.txt`. The environment-file command copies
+the example only when `.env` does not already exist; edit `.env` for optional
+integrations before starting the backend.
 
 Optional seed scripts for local testing (safe to run multiple times):
 ```powershell
@@ -97,12 +109,12 @@ npm run build
 
 ## Key API Routes
 
-- **Auth & Verification:** `/api/v1/auth/config`, `/register`, `/login`, `/me`, `/profile`, `/faculty-request`, `/faculty-requests`, `/users`, `/users/{id}/role`, `/faculty`, `/faculty/{id}/email`
-- **Projects & Journey:** `/api/v1/projects`, `/{id}`, `/{id}/analyze`, `/{id}/revisions`, `/{id}/reviews`
+- **Auth & Verification:** `/api/v1/auth/config`, `/register`, `/faculty-register`, `/login`, `/me`, `/profile`, `/forgot-password`, `/reset-password/validate`, `/reset-password`, `/faculty-request`, `/faculty-requests`, `/users`, `/users/{id}/role`, `/faculty`, `/faculty/{id}/email`
+- **Projects & Journey:** `/api/v1/projects`, `/{id}`, `/{id}/analyze`, `/{id}/revisions`, `/{id}/reviews`, `/{id}/updates`
 - **AI Analysis:** `/api/v1/analysis/quick`, `/api/v1/analysis/batch`
 - **Documents & External:** `/api/v1/papers`, `/upload`, `/external/search`, `/external/import`
 - **Platform & Discovery:** `/api/v1/dashboard/summary`, `/repository`, `/repository/corpus-status`, `/research-gaps`, `/assistant/suggest`, `/portfolio`, `/notifications`, `/reports`, `/feedback`, `/feedback/analytics`, `/feedback/coordinator/analytics`
-- **Faculty Portal:** `/api/v1/faculty/dashboard`, `/proposals`, `/proposals/{id}/review`, `/students`, `/supervision/{project_id}/notes`, `/decision-history`, `/analytics`, `/directory`
+- **Faculty Portal:** `/api/v1/faculty/dashboard`, `/supervision-requests`, `/supervision-requests/{id}/decision`, `/proposals`, `/proposals/{id}/review`, `/proposals/{id}/progress`, `/students`, `/supervision/{project_id}/notes`, `/supervision/{project_id}/notes/{note_id}`, `/supervision/{project_id}/documents`, `/decision-history`, `/analytics`, `/directory`
 - **Invoices & Approvals:** `/api/v1/invoices/*`, `/api/v1/approvals/*`, `/api/v1/supervisor-requests/*`
 
 ## Environment Variables & Limitations
