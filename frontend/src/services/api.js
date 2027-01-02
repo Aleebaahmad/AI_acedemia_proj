@@ -261,14 +261,6 @@ export const reportsApi = {
   downloadUrl: (reportId) => `${API_BASE_URL}/api/v1/reports/${reportId}/download`,
 };
 
-export const feedbackApi = {
-  list: () => apiRequest("/api/v1/feedback"),
-  analytics: () => apiRequest("/api/v1/feedback/analytics"),
-  coordinatorAnalytics: () => apiRequest("/api/v1/feedback/coordinator/analytics"),
-  submit: (payload) =>
-    apiRequest("/api/v1/feedback", { method: "POST", body: JSON.stringify(payload) }),
-};
-
 export const authAdminApi = {
   users: () => apiRequest("/api/v1/auth/users"),
   updateRole: (id, role, secondaryRoles) =>
@@ -356,10 +348,12 @@ export const approvalsApi = {
 export const supervisorRequestsApi = {
   list: () => apiRequest("/api/v1/fyp-supervisor-requests"),
   options: () => apiRequest("/api/v1/fyp-supervisor-requests/options"),
+  downloadFile: (id) =>
+    downloadWithAuth(`/api/v1/fyp-supervisor-requests/${id}/file`),
   create: (payload) =>
     apiRequest("/api/v1/fyp-supervisor-requests", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
     }),
 };
 

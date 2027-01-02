@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { isFacultyUser } from "../components/ProtectedRoute";
-import { approvalsApi, invoicesApi } from "../services/api";
+import { approvalsApi, invoicesApi, supervisorRequestsApi } from "../services/api";
 
 const INSTRUCTOR_TYPE_LABELS = {
   supervisor: "Supervisor / Co-supervisor",
@@ -187,7 +187,10 @@ export default function ApprovalsPage() {
   const handleDownload = async (item) => {
     setError("");
     try {
-      const blob = await invoicesApi.downloadFile(item.id);
+      const blob =
+        item.request_type === "invoice"
+          ? await invoicesApi.downloadFile(item.id)
+          : await supervisorRequestsApi.downloadFile(item.id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -323,6 +326,11 @@ export default function ApprovalsPage() {
                         {item.is_urgent && (
                           <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
                             Urgent reason: {item.urgency_reason || "—"}
+                          </div>
+                        )}
+                        {item.approver_role && (
+                          <div className="text-xs font-semibold text-[#2C5A96]">
+                            Your role: {item.approver_role}
                           </div>
                         )}
                         <div className="text-xs text-[#738196]">

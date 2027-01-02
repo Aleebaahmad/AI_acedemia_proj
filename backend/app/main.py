@@ -12,7 +12,6 @@ from app.api.analysis import router as analysis_router
 from app.api.approvals import router as approvals_router
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
-from app.api.feedback import router as feedback_router
 from app.api.invoices import router as invoices_router
 from app.api.papers import router as papers_router
 from app.api.platform import router as platform_router
@@ -165,7 +164,6 @@ def health(db: Session = Depends(get_db)):
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(dashboard_router)
-app.include_router(feedback_router)
 app.include_router(analysis_router)
 app.include_router(papers_router)
 app.include_router(reports_router)

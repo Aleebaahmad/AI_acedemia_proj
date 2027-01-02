@@ -6,7 +6,6 @@ import {
   IconArrowRight,
   IconCheckCircle,
   IconCopyCheck,
-  IconMessage,
   IconShield,
   IconSparkle,
   IconUsers,
@@ -82,8 +81,8 @@ export default function HomePage() {
               </h1>
               <p className="text-base sm:text-lg text-[#5B6B82] leading-relaxed max-w-2xl">
                 Empower students to discover original Final Year Project ideas and help faculty
-                evaluate proposals, monitor departmental duplication, and gather anonymous Student
-                Voice insights — all through one transparent platform.
+                evaluate proposals, monitor departmental duplication, and oversee supervision —
+                all through one transparent platform.
               </p>
 
               {/* Entry Points */}
@@ -195,7 +194,7 @@ export default function HomePage() {
 
         {/* Secondary Capabilities Grid */}
         <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-16">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="iq-card p-5 space-y-2">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF4FB] text-[#376DB2]">
                 <IconCheckCircle className="h-5 w-5" />
@@ -204,16 +203,6 @@ export default function HomePage() {
               <p className="text-xs leading-relaxed text-[#738196]">
                 Full tracking from proposal submission and novelty check to faculty review, revision
                 requests, supervision notes, approvals, and final repository archiving.
-              </p>
-            </div>
-            <div className="iq-card p-5 space-y-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F5F3] text-[#268B80]">
-                <IconMessage className="h-5 w-5" />
-              </div>
-              <h2 className="text-sm font-bold text-[#193452]">Anonymous Student Voice</h2>
-              <p className="text-xs leading-relaxed text-[#738196]">
-                Supports English and Roman Urdu feedback with aspect-based sentiment analysis and
-                privacy-threshold aggregation for department coordinators.
               </p>
             </div>
             <div className="iq-card p-5 space-y-2">

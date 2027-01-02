@@ -254,6 +254,16 @@ def test_complete_student_faculty_supervision_workflow(test_env):
             "role": "supervisor",
         },
     ).json()
+    f3 = client.post(
+        "/api/v1/auth/faculty-register",
+        json={
+            "full_name": "Dr. Main Co-supervisor",
+            "email": "cosup@edu.org",
+            "password": "FacultyPassword123",
+            "department": "CS",
+            "role": "co_supervisor",
+        },
+    ).json()
     stu = client.post(
         "/api/v1/auth/register",
         json={"full_name": "Ali Student", "email": "ali_stu@edu.org", "password": "StudentPassword123"},
@@ -261,6 +271,7 @@ def test_complete_student_faculty_supervision_workflow(test_env):
 
     f1_h = _auth_header(f1["access_token"])
     f2_h = _auth_header(f2["access_token"])
+    f3_h = _auth_header(f3["access_token"])
     stu_h = _auth_header(stu["access_token"])
 
     # 2. Student creates FYP project
@@ -292,6 +303,7 @@ def test_complete_student_faculty_supervision_workflow(test_env):
     opts = client.get("/api/v1/fyp-supervisor-requests/options", headers=stu_h)
     assert opts.status_code == 200
     f1_entry = next(i for i in opts.json()["instructors"] if i["name"] == "Dr. Primary Supervisor")
+    f3_entry = next(i for i in opts.json()["co_supervisors"] if i["name"] == "Dr. Main Co-supervisor")
 
     # 5. Student submits FYP supervision request linked to project_id
     req = client.post(
@@ -301,6 +313,7 @@ def test_complete_student_faculty_supervision_workflow(test_env):
             "route": "instructor_only",
             "project_id": proj_id,
             "instructor_id": f1_entry["id"],
+            "co_supervisor_id": f3_entry["id"],
         },
     )
     assert req.status_code == 201, req.text
@@ -315,6 +328,7 @@ def test_complete_student_faculty_supervision_workflow(test_env):
             "route": "instructor_only",
             "project_id": proj_id,
             "instructor_id": f1_entry["id"],
+            "co_supervisor_id": f3_entry["id"],
         },
     )
     assert dup_req.status_code == 409
@@ -333,14 +347,21 @@ def test_complete_student_faculty_supervision_workflow(test_env):
         == 403
     )
 
-    # 8. Primary Supervisor accepts request -> project is linked automatically!
+    # 8. Supervisor and co-supervisor both approve -> project is linked automatically!
     accept = client.post(
         f"/api/v1/faculty/supervision-requests/{req_id}/decision",
         headers=f1_h,
         json={"decision": "approve"},
     )
     assert accept.status_code == 200, accept.text
-    assert accept.json()["status"] == "Approved"
+    assert accept.json()["status"] == "Pending at Instructor"
+    accept_co = client.post(
+        f"/api/v1/faculty/supervision-requests/{req_id}/decision",
+        headers=f3_h,
+        json={"decision": "approve"},
+    )
+    assert accept_co.status_code == 200, accept_co.text
+    assert accept_co.json()["status"] == "Approved"
 
     db = sf()
     try:

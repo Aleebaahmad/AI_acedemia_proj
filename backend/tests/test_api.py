@@ -214,20 +214,7 @@ def test_full_research_workflow_projects_papers_reports_feedback(client: TestCli
     assert "Methodology" in paper_data["detected_sections"]
     assert paper_data["duplication_score"] > 0
 
-    # 6. Feedback submission
-    fb = client.post(
-        "/api/v1/feedback",
-        headers=alice_headers,
-        json={
-            "project_id": p1_data["id"],
-            "category": "novelty",
-            "rating": 5,
-            "comment": "Strong experimental metrics and clear privacy motivation.",
-        },
-    )
-    assert fb.status_code == 201
-
-    # 7. Generate and download automated report
+    # 6. Generate and download automated report
     rep = client.post(f"/api/v1/reports/generate/{p1_data['id']}", headers=alice_headers)
     assert rep.status_code == 201, rep.text
     rep_id = rep.json()["id"]
@@ -274,7 +261,7 @@ def test_duplication_normalization_detects_overlap_and_rejects_unrelated_text():
     assert unrelated["duplication_score"] < 25.0
 
 
-def test_project_update_invalidates_cached_analysis_and_feedback_analytics(client: TestClient):
+def test_project_update_invalidates_cached_analysis(client: TestClient):
     headers = _register_and_headers(client, "voice@edu.org", "Voice User")
     project = client.post(
         "/api/v1/projects",
@@ -293,32 +280,12 @@ def test_project_update_invalidates_cached_analysis_and_feedback_analytics(clien
     updated = client.put(
         f"/api/v1/projects/{project_id}",
         headers=headers,
-        json={"title": "Roman Urdu Student Voice and Aspect Sentiment Platform"},
+        json={"title": "Aspect Sentiment Analysis Platform"},
     )
     assert updated.status_code == 200
     assert updated.json()["status"] == "submitted"
     assert updated.json()["analysis_summary"] is None
     assert updated.json()["novelty_score"] is None
-
-    feedback = client.post(
-        "/api/v1/feedback",
-        headers=headers,
-        json={
-            "project_id": project_id,
-            "category": "general",
-            "rating": 2,
-            "comment": "The instructor is helpful but the exam system is difficult and unclear.",
-        },
-    )
-    assert feedback.status_code == 201
-
-    analytics = client.get("/api/v1/feedback/analytics", headers=headers)
-    assert analytics.status_code == 200
-    data = analytics.json()
-    assert data["feedback_count"] == 1
-    assert sum(data["sentiment_distribution"].values()) == 1
-    assert "Instructor performance" in data["aspect_distribution"]
-    assert "Assessment methods" in data["aspect_distribution"]
 
 
 def test_project_delete_preserves_unowned_records_and_cascades_reports(client: TestClient):
@@ -352,18 +319,6 @@ def test_project_delete_preserves_unowned_records_and_cascades_reports(client: T
     )
     assert paper.status_code == 201, paper.text
 
-    feedback = client.post(
-        "/api/v1/feedback",
-        headers=headers,
-        json={
-            "project_id": project_id,
-            "category": "general",
-            "rating": 4,
-            "comment": "Preserve this feedback if the project is deleted.",
-        },
-    )
-    assert feedback.status_code == 201, feedback.text
-
     report = client.post(f"/api/v1/reports/generate/{project_id}", headers=headers)
     assert report.status_code == 201, report.text
 
@@ -373,10 +328,6 @@ def test_project_delete_preserves_unowned_records_and_cascades_reports(client: T
     paper_after = client.get("/api/v1/papers", headers=headers)
     assert paper_after.status_code == 200
     assert paper_after.json()[0]["project_id"] is None
-
-    feedback_after = client.get("/api/v1/feedback", headers=headers)
-    assert feedback_after.status_code == 200
-    assert feedback_after.json()[0]["project_id"] is None
 
     reports_after = client.get("/api/v1/reports", headers=headers)
     assert reports_after.status_code == 200
@@ -389,8 +340,8 @@ def test_role_guard_batch_import_and_novelty_classification(client: TestClient):
     batch = client.post("/api/v1/analysis/batch", headers=headers)
     assert batch.status_code == 403
 
-    coordinator = client.get("/api/v1/feedback/coordinator/analytics", headers=headers)
-    assert coordinator.status_code == 403
+    # Student Voice module is removed, so its API routes are gone.
+    assert client.get("/api/v1/feedback", headers=headers).status_code == 404
 
     imported = client.post(
         "/api/v1/papers/external/import",

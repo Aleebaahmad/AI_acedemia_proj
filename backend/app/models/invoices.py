@@ -136,6 +136,9 @@ class SupervisorRequest(Base):
     co_supervisor_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
     )
+    file_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    file_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     hod_id: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
     )
@@ -148,6 +151,9 @@ class SupervisorRequest(Base):
         Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
     )
     approved_by_instructor: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by_co_supervisor: Mapped[Optional[int]] = mapped_column(
         Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
     )
     rejected_by: Mapped[Optional[int]] = mapped_column(

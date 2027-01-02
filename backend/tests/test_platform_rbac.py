@@ -111,7 +111,7 @@ def test_student_cannot_elevate_role_or_access_faculty_routes(env_client):
     assert client.get("/api/v1/faculty/analytics", headers=headers).status_code == 403
     assert client.get("/api/v1/auth/users", headers=headers).status_code == 403
     assert client.get("/api/v1/auth/faculty-requests", headers=headers).status_code == 403
-    assert client.get("/api/v1/feedback/coordinator/analytics", headers=headers).status_code == 403
+    assert client.get("/api/v1/feedback", headers=headers).status_code == 404
     assert client.post("/api/v1/analysis/batch", headers=headers).status_code == 403
 
 
@@ -259,15 +259,11 @@ def test_supervisor_isolation_and_human_in_the_loop_review(env_client):
     assert hist.json()[0]["decision"] == "revision_requested"
 
 
-def test_docx_extraction_and_privacy_threshold_student_voice(env_client):
+def test_docx_extraction_and_analysis(env_client):
     client, sf = env_client
     _make_user(sf, "stu_doc@edu.org", "Doc Student", "student")
-    _make_user(sf, "sup_priv@edu.org", "Supervisor", "supervisor")
-    _make_user(sf, "hod@edu.org", "HOD User", "hod")
 
     stu_headers = _login_headers(client, "stu_doc@edu.org")
-    sup_headers = _login_headers(client, "sup_priv@edu.org")
-    hod_headers = _login_headers(client, "hod@edu.org")
 
     # 1. Valid DOCX document upload & extraction
     docx_text = (
@@ -292,39 +288,6 @@ def test_docx_extraction_and_privacy_threshold_student_voice(env_client):
     saved_docx = next(paper for paper in saved_papers.json() if paper["id"] == data["id"])
     assert saved_docx["detected_sections"] == data["detected_sections"]
     assert saved_docx["word_count"] == data["word_count"]
-
-    # 2. Student Voice privacy threshold (<3 hides individual anonymized comments)
-    fb1 = client.post(
-        "/api/v1/feedback",
-        headers=stu_headers,
-        json={"category": "supervisor", "language": "roman_urdu", "rating": 4, "comment": "Ustad bht helpful aur clear hain."},
-    )
-    assert fb1.status_code == 201
-
-    # Supervisor CANNOT access cross-student feedback analytics
-    assert client.get("/api/v1/feedback/coordinator/analytics", headers=sup_headers).status_code == 403
-
-    # HOD sees aggregated count, NOT individual comment while below threshold (3)
-    hod_view_low = client.get("/api/v1/feedback/coordinator/analytics", headers=hod_headers)
-    assert hod_view_low.status_code == 200
-    assert hod_view_low.json()["aggregation_threshold_met"] is False
-    assert hod_view_low.json()["anonymised_feedback"] == []
-
-    # Add 2 more submissions -> meets threshold (3)
-    for txt in ["Lab internet is slow and confusing.", "Course content is clear and useful."]:
-        client.post(
-            "/api/v1/feedback",
-            headers=stu_headers,
-            json={"category": "facilities", "language": "english", "rating": 3, "comment": txt},
-        )
-    hod_view_met = client.get("/api/v1/feedback/coordinator/analytics", headers=hod_headers)
-    assert hod_view_met.status_code == 200
-    assert hod_view_met.json()["aggregation_threshold_met"] is True
-    assert len(hod_view_met.json()["anonymised_feedback"]) == 3
-    # Ensure zero user identifiers leaked
-    for row in hod_view_met.json()["anonymised_feedback"]:
-        assert "user_id" not in row
-        assert "email" not in row
 
 
 def test_invalid_docx_upload_is_rejected(env_client):

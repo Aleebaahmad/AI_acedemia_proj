@@ -285,7 +285,9 @@ def seed_instructors() -> None:
                 print(f"CREATED {match.name}")
             else:
                 match.name = item["name"]
-                match.email = email
+                # Keep an email added outside the seed when the seed has none.
+                if email is not None:
+                    match.email = email
                 match.role = item["role"]
                 match.instructor_type = item["instructor_type"]
                 match.designation = item["designation"]
