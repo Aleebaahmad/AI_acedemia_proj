@@ -1,6 +1,7 @@
 """Authentication routes supporting local accounts and Supabase JWT session syncing."""
 
 import hashlib
+import html as html_lib
 import json
 import secrets
 import uuid
@@ -298,14 +299,16 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
         f"{reset_url}\n\n"
         f"If you did not request a password reset, you can safely ignore this email."
     )
+    safe_name = html_lib.escape(user.full_name or "")
+    safe_reset_url = html_lib.escape(reset_url, quote=True)
     html_body = (
         f"<div style='font-family:Inter,Segoe UI,Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px;"
         f"border:1px solid #E4EAF1;border-radius:12px;background:#FFFFFF;color:#243247;'>"
         f"<h2 style='margin:0 0 12px;color:#193452;'>Reset your AcademiaIQ password</h2>"
-        f"<p style='font-size:14px;line-height:1.6;'>Hello {user.full_name},</p>"
+        f"<p style='font-size:14px;line-height:1.6;'>Hello {safe_name},</p>"
         f"<p style='font-size:14px;line-height:1.6;'>Click the button below to set a new password. "
         f"This link is single-use and expires in <strong>{ttl_minutes} minutes</strong>.</p>"
-        f"<p style='margin:24px 0;'><a href='{reset_url}' style='background:#376DB2;color:#FFFFFF;"
+        f"<p style='margin:24px 0;'><a href='{safe_reset_url}' style='background:#376DB2;color:#FFFFFF;"
         f"text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;font-size:14px;"
         f"display:inline-block;'>Reset Password</a></p>"
         f"<p style='font-size:12px;color:#738196;'>If you did not request this, you can safely ignore this email.</p>"

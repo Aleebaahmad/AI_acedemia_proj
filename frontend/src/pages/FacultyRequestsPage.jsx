@@ -139,10 +139,12 @@ export default function FacultyRequestsPage() {
                   </div>
                 )}
 
-                <div className="text-xs text-[#243247] leading-relaxed">
-                  <span className="font-semibold text-[#193452]">Student message:</span>{" "}
-                  {req.message || "—"}
-                </div>
+                {req.message && (
+                  <div className="text-xs text-[#243247] leading-relaxed">
+                    <span className="font-semibold text-[#193452]">Student message:</span>{" "}
+                    {req.message}
+                  </div>
+                )}
 
                 {req.co_supervisor_name && (
                   <div className="text-xs text-[#738196]">

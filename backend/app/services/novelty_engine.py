@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 from app.core.config import settings
 
 
-WORD_RE = re.compile(r"[a-zA-Z]{2,}")
+WORD_RE = re.compile(r"[a-zA-Z]{2,}(?:-[a-zA-Z]{2,})*")
 
 METHOD_KEYWORDS = {
     "algorithm", "architecture", "benchmark", "baseline", "classification",

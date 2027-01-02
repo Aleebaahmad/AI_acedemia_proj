@@ -30,7 +30,7 @@ POSITIVE_TERMS = {
 }
 NEGATIVE_TERMS = {
     "bad", "poor", "difficult", "confusing", "late", "rude", "unhelpful", "frustrating",
-    "unclear", "slow", "worst", "complaint", "problem", "bur", "kharaab", "bura",
+    "unclear", "slow", "worst", "complaint", "problem", "kharaab", "bura",
     "muskil", "pareshaan", "naraaz", "nhi", "nahin",
 }
 ASPECT_TERMS = {
@@ -67,12 +67,24 @@ def analyze_student_feedback(text: str) -> Dict[str, Any]:
     confidence = round(min(95.0, 50.0 + evidence_count * 10.0), 2)
     roman_urdu_markers = words & {"hai", "hain", "bhi", "achha", "badiya", "nhi", "nahin", "kyun", "ka", "ki", "mein"}
 
+    clauses = [
+        clause.strip()
+        for clause in re.split(r"[.!?;,]+|\b(?:but|however|although|yet|while)\b", text.lower())
+        if clause.strip()
+    ]
     aspects: Dict[str, Dict[str, Any]] = {}
     for aspect, terms in ASPECT_TERMS.items():
         if not words & terms:
             continue
-        aspect_positive = sorted(words & (POSITIVE_TERMS & words))
-        aspect_negative = sorted(words & (NEGATIVE_TERMS & words))
+        clause_pos: set[str] = set()
+        clause_neg: set[str] = set()
+        for clause in clauses:
+            cwords = set(WORD_RE.findall(clause))
+            if cwords & terms:
+                clause_pos |= cwords & POSITIVE_TERMS
+                clause_neg |= cwords & NEGATIVE_TERMS
+        aspect_positive = sorted(clause_pos) if (clause_pos or clause_neg) else positive_hits
+        aspect_negative = sorted(clause_neg) if (clause_pos or clause_neg) else negative_hits
         if aspect_positive and not aspect_negative:
             aspect_sentiment = "positive"
         elif aspect_negative and not aspect_positive:
@@ -81,9 +93,10 @@ def analyze_student_feedback(text: str) -> Dict[str, Any]:
             aspect_sentiment = "mixed"
         else:
             aspect_sentiment = "neutral"
+        local_evidence = len(aspect_positive) + len(aspect_negative)
         aspects[aspect] = {
             "sentiment": aspect_sentiment,
-            "confidence": 60.0 if evidence_count else 50.0,
+            "confidence": round(min(90.0, 50.0 + local_evidence * 10.0), 2) if local_evidence else 50.0,
             "matched_terms": sorted(words & terms),
         }
 

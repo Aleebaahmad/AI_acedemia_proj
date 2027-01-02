@@ -51,13 +51,18 @@ def search_dblp(query: str, limit: int = 10) -> List[Dict[str, Any]]:
         records = []
         for hit in hits:
             info = hit.get("info") or {}
+            raw_authors = (info.get("authors") or {}).get("author") or []
+            if isinstance(raw_authors, dict):
+                raw_authors = [raw_authors]
+            elif isinstance(raw_authors, str):
+                raw_authors = [{"text": raw_authors}]
             records.append(
                 {
                     "title": info.get("title") or "",
                     "abstract": "",
                     "authors": [
                         author.get("text")
-                        for author in (info.get("authors", {}).get("author") or [])
+                        for author in raw_authors
                         if isinstance(author, dict) and author.get("text")
                     ],
                     "publication": info.get("venue") or "",

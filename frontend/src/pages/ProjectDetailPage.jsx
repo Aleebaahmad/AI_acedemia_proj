@@ -350,7 +350,7 @@ export default function ProjectDetailPage() {
             <p className="text-xs text-[#738196]">Share milestones or respond to faculty feedback. Assigned supervisors are notified automatically.</p>
           </div>
           {!project.supervisor_name && (
-            <Link to="/supervisor-requests" className="text-xs font-semibold text-[#268B80] hover:underline">
+            <Link to="/fyp-supervisor-request" className="text-xs font-semibold text-[#268B80] hover:underline">
               Assign a Supervisor &rarr;
             </Link>
           )}

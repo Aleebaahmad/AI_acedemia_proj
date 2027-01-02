@@ -129,6 +129,7 @@ def coordinator_feedback_analytics(
             )
             bucket[details["sentiment"]] = bucket.get(details["sentiment"], 0) + 1
 
+    new_alerts_created = False
     for aspect, bucket in aspect_distribution.items():
         window_bucket = window_aspect_distribution.get(aspect)
         if window_bucket is None:
@@ -142,15 +143,27 @@ def coordinator_feedback_analytics(
                 f"{negative_count} negative comments out of {total_count} detected for {aspect} "
                 f"within the last {settings.ALERT_WINDOW_DAYS} days"
             )
-            alert = CoordinatorAlert(
-                severity=severity,
-                category="student_voice",
-                aspect=aspect,
-                trend=trend,
-                supporting_feedback=json.dumps(bucket["evidence"] if threshold_met else []),
-                recommendation=f"Review {aspect.lower()} immediately and coordinate a corrective action with the relevant supervisor.",
+            recommendation = f"Review {aspect.lower()} immediately and coordinate a corrective action with the relevant supervisor."
+            existing_alert = (
+                db.query(CoordinatorAlert)
+                .filter(
+                    CoordinatorAlert.category == "student_voice",
+                    CoordinatorAlert.aspect == aspect,
+                    CoordinatorAlert.trend == trend,
+                )
+                .first()
             )
-            db.add(alert)
+            if existing_alert is None:
+                alert = CoordinatorAlert(
+                    severity=severity,
+                    category="student_voice",
+                    aspect=aspect,
+                    trend=trend,
+                    supporting_feedback=json.dumps(bucket["evidence"] if threshold_met else []),
+                    recommendation=recommendation,
+                )
+                db.add(alert)
+                new_alerts_created = True
             alerts.append(
                 {
                     "severity": severity,
@@ -158,10 +171,10 @@ def coordinator_feedback_analytics(
                     "aspect": aspect,
                     "trend": trend,
                     "supporting_anonymised_feedback": bucket["evidence"] if threshold_met else [],
-                    "recommended_coordinator_attention": alert.recommendation,
+                    "recommended_coordinator_attention": recommendation,
                 }
             )
-    if alerts:
+    if new_alerts_created:
         db.commit()
 
     anonymized_rows = (
