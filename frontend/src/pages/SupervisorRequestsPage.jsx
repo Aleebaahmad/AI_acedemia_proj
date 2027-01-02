@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { supervisorRequestsApi } from "../services/api";
+import { projectsApi, supervisorRequestsApi } from "../services/api";
 
 const NO_EMAIL_MESSAGE =
   "This faculty member has no email address yet. Ask the administrator to add it.";
@@ -32,22 +32,29 @@ function formatDate(value) {
 export default function SupervisorRequestsPage() {
   const [options, setOptions] = useState({ instructors: [], co_supervisors: [] });
   const [requests, setRequests] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [file, setFile] = useState(null);
   const [form, setForm] = useState({
+    project_id: "",
     instructor_id: "",
     co_supervisor_id: "",
   });
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.all([supervisorRequestsApi.options(), supervisorRequestsApi.list()])
-      .then(([opts, reqs]) => {
+    Promise.all([
+      supervisorRequestsApi.options(),
+      supervisorRequestsApi.list(),
+      projectsApi.list().catch(() => []),
+    ])
+      .then(([opts, reqs, projRows]) => {
         setOptions(opts);
         setRequests(reqs);
+        setProjects(projRows);
         setError("");
       })
       .catch((err) => setError(err.message))
@@ -106,11 +113,15 @@ export default function SupervisorRequestsPage() {
         payload.append("route", "instructor_only");
         payload.append("supervisor_id", Number(form.instructor_id));
         payload.append("co_supervisor_id", Number(form.co_supervisor_id));
+        if (form.project_id) {
+          payload.append("project_id", Number(form.project_id));
+        }
         payload.append("file", file);
       } else {
         payload = {
           request_type: "fyp_supervisor",
           route: "instructor_only",
+          project_id: form.project_id ? Number(form.project_id) : null,
           supervisor_id: Number(form.instructor_id),
           co_supervisor_id: Number(form.co_supervisor_id),
         };
@@ -119,7 +130,7 @@ export default function SupervisorRequestsPage() {
       setSuccess(
         "One request sent to the supervisor and the co-supervisor. Both must approve. Status: Pending at Instructor."
       );
-      setForm({ instructor_id: "", co_supervisor_id: "" });
+      setForm({ project_id: "", instructor_id: "", co_supervisor_id: "" });
       setFile(null);
       load();
     } catch (err) {
@@ -267,6 +278,11 @@ export default function SupervisorRequestsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="font-medium text-[#193452]">{req.type_label}</div>
+                    {req.project_title && (
+                      <div className="text-xs font-semibold text-[#268B80]">
+                        Project: {req.project_title}
+                      </div>
+                    )}
                     <div className="text-xs text-[#738196]">
                       Supervisor: {req.instructor_name || "—"}
                       {req.instructor_type ? ` (${roleLabel(req.instructor_type)})` : ""}

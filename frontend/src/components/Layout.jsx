@@ -36,7 +36,7 @@ const STUDENT_NAV = [
     { to: "/dashboard", label: "Overview", icon: IconDashboard },
     { to: "/projects", label: "My FYPs", icon: IconFolder },
     { to: "/novelty-checker", label: "FYP Novelty Checker", icon: IconSparkle },
-    { to: "/duplication-detector", label: "Research Duplication Detector", icon: IconCopyCheck },
+    { to: "/duplication-detector", label: "Duplication Detector", icon: IconCopyCheck },
   ]},
   { group: "Discovery & AI", items: [
     { to: "/repository", label: "Previous FYP Repository", icon: IconArchive },
@@ -63,6 +63,7 @@ function buildFacultyNav(user) {
   return [
     { group: "Overview", items: [
       { to: "/faculty/dashboard", label: "Overview", icon: IconDashboard },
+      { to: "/faculty/requests", label: "Supervision Requests", icon: IconUserCheck },
       { to: "/faculty/reviews", label: "Proposal Reviews", icon: IconClipboard },
       { to: "/faculty/students", label: "My Students", icon: IconUsers },
       { to: "/faculty/supervision", label: "Supervision Workspace", icon: IconBook },
@@ -74,7 +75,7 @@ function buildFacultyNav(user) {
       { to: "/reports", label: "Reports", icon: IconFileText },
     ]},
     { group: "Administration", items: [
-      { to: "/approvals", label: "Invoice & Request Approvals", icon: IconReceipt },
+      { to: "/approvals", label: "Approval Queue", icon: IconReceipt },
       { to: "/faculty/decisions", label: "Decision History", icon: IconHistory },
       { to: "/faculty/directory", label: "Faculty Directory", icon: IconUsers },
       { to: "/fyp-faculty", label: "FYP Faculty", icon: IconUsers },
@@ -112,15 +113,7 @@ export default function Layout() {
   const location = useLocation();
 
   const faculty = isFacultyUser(user);
-  const rawRole = (user?.role || "").trim().toLowerCase();
-  const approverOnly = rawRole === "hod" || rawRole === "instructor";
-  const approverNav = [
-    { group: "Approvals", items: [
-      { to: "/faculty/dashboard", label: "Dashboard", icon: IconDashboard },
-      { to: "/approvals", label: "Approval Requests", icon: IconReceipt },
-    ]},
-  ];
-  const navGroups = approverOnly ? approverNav : faculty ? buildFacultyNav(user) : STUDENT_NAV;
+  const navGroups = faculty ? buildFacultyNav(user) : STUDENT_NAV;
 
   useEffect(() => {
     let active = true;
@@ -136,7 +129,7 @@ export default function Layout() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!approverOnly) {
+    if (!faculty) {
       setUrgentWaiting(0);
       return undefined;
     }
@@ -150,7 +143,7 @@ export default function Layout() {
     return () => {
       active = false;
     };
-  }, [approverOnly, location.pathname]);
+  }, [faculty, location.pathname]);
 
   const activeTitle = (() => {
     for (const g of navGroups) {
@@ -267,7 +260,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-[#F7F9FC] text-[#243247] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block lg:w-64 lg:shrink-0 border-r border-[#E4EAF1] bg-white sticky top-0 h-screen">
+      <aside className="hidden lg:block lg:w-[272px] lg:shrink-0 border-r border-[#E4EAF1] bg-white sticky top-0 h-screen">
         {renderSidebarContent()}
       </aside>
 

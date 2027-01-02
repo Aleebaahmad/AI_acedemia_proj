@@ -26,10 +26,15 @@ from app.models.research import (
 )
 from app.schemas.research import (
     AssistantRequest,
+    FacultyProgressUpdate,
     ProposalReviewCreate,
+    StudentProgressUpdateCreate,
+    SupervisionDecisionRequest,
     SupervisionNoteCreate,
+    SupervisionNoteUpdate,
 )
-from app.services.corpus_helper import serialize_project
+from app.services import approval_service
+from app.services.corpus_helper import serialize_paper, serialize_project
 from app.services.external_research import search_dblp, search_semantic_scholar
 
 
@@ -669,8 +674,10 @@ def get_faculty_dashboard(
             for a in db_alerts
         ]
 
-    # Include friend-contributed pending approvals count (if linked instructor)
+    # Include real supervision request & invoice approval counts
     pending_invoice_approvals = 0
+    pending_supervision_requests = 0
+    accepted_supervision_requests = 0
     instructor = db.query(Instructor).filter(Instructor.user_id == current_user.id).first()
     if instructor:
         pending_invoice_approvals = (
@@ -681,32 +688,67 @@ def get_faculty_dashboard(
             )
             .count()
         )
-        pending_invoice_approvals += (
+        sup_reqs = (
             db.query(SupervisorRequest)
             .filter(
                 or_(
                     SupervisorRequest.instructor_id == instructor.id,
                     SupervisorRequest.co_supervisor_id == instructor.id,
                     SupervisorRequest.hod_id == instructor.id,
-                ),
-                SupervisorRequest.status.like("Pending%"),
+                )
             )
-            .count()
+            .all()
         )
+        pending_supervision_requests = sum(1 for r in sup_reqs if (r.status or "").startswith("Pending"))
+        accepted_supervision_requests = sum(1 for r in sup_reqs if r.status == "Approved")
+        pending_invoice_approvals += pending_supervision_requests
+
+    unread_notifications = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id, Notification.is_read.is_(False))
+        .count()
+    )
+    recent_notifs = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(6)
+        .all()
+    )
+    recent_activities = [
+        {
+            "id": n.id,
+            "title": n.title,
+            "message": n.message,
+            "category": n.category,
+            "link": n.link,
+            "created_at": n.created_at.isoformat() if n.created_at else None,
+        }
+        for n in recent_notifs
+    ]
+    active_projects = sum(
+        1 for p in projects if p.status not in ("completed", "rejected")
+    )
 
     return {
         "scope": "departmental" if is_dept else "assigned",
         "assigned_students": len(student_ids),
         "total_proposals": len(projects),
+        "active_projects": active_projects,
         "pending_proposals": len(pending_proposals),
+        "awaiting_review": len(pending_proposals),
         "approved_proposals": len(approved_proposals),
         "revision_requests": len(revision_requests),
+        "pending_supervision_requests": pending_supervision_requests,
+        "accepted_supervision_requests": accepted_supervision_requests,
         "pending_approvals": pending_invoice_approvals,
+        "unread_notifications": unread_notifications,
         "average_progress": round(sum(p.progress_percent or 0 for p in projects) / len(projects), 1) if projects else 0.0,
         "recent_submissions": [
             serialize_project(p, owner_name=users_by_id[p.user_id].full_name if p.user_id in users_by_id else None)
             for p in projects[:6]
         ],
+        "recent_activities": recent_activities,
         "upcoming_deadlines": deadlines,
         "research_trends": [{"domain": k, "count": v} for k, v in domain_counts.most_common(8)],
         "alerts": alerts,
@@ -949,6 +991,190 @@ def create_supervision_note(
         "due_date": note.due_date,
         "created_at": note.created_at.isoformat() if note.created_at else None,
     }
+
+
+@router.patch("/faculty/supervision/{project_id}/notes/{note_id}")
+def update_supervision_note(
+    project_id: int,
+    note_id: int,
+    payload: SupervisionNoteUpdate,
+    current_user: User = Depends(require_roles("supervisor", "co_supervisor", "hod", "instructor", "coordinator", "administrator")),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Update status or content of a supervision note / milestone / student update."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if not _can_access_project_as_faculty(current_user, project):
+        raise HTTPException(status_code=403, detail="You are not authorized to update notes for this project.")
+
+    note = (
+        db.query(SupervisionNote)
+        .filter(SupervisionNote.id == note_id, SupervisionNote.project_id == project_id)
+        .first()
+    )
+    if note is None:
+        raise HTTPException(status_code=404, detail="Supervision note not found.")
+
+    if payload.status is not None:
+        note.status = payload.status
+    if payload.title is not None:
+        note.title = payload.title.strip()
+    if payload.content is not None:
+        note.content = payload.content.strip()
+
+    _create_notification(
+        db,
+        user_id=project.user_id,
+        title=f"Milestone/update marked {note.status}",
+        message=f"{current_user.full_name} updated “{note.title}” on “{project.title}”.",
+        category="supervision",
+        link=f"/projects/{project.id}",
+    )
+    db.commit()
+    db.refresh(note)
+    return {
+        "id": note.id,
+        "project_id": note.project_id,
+        "author_name": note.author_name,
+        "note_type": note.note_type,
+        "title": note.title,
+        "content": note.content,
+        "status": note.status,
+        "due_date": note.due_date,
+        "created_at": note.created_at.isoformat() if note.created_at else None,
+    }
+
+
+@router.get("/faculty/supervision/{project_id}/documents")
+def list_project_documents(
+    project_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[Dict[str, Any]]:
+    """List analyzed research documents linked to a project (owner or authorized faculty)."""
+    _assert_project_read_access(db, project_id, current_user)
+    rows = (
+        db.query(PaperAnalysis)
+        .filter(PaperAnalysis.project_id == project_id)
+        .order_by(PaperAnalysis.created_at.desc())
+        .all()
+    )
+    return [serialize_paper(row).model_dump() for row in rows]
+
+
+@router.post("/projects/{project_id}/updates", status_code=status.HTTP_201_CREATED)
+def submit_student_progress_update(
+    project_id: int,
+    payload: StudentProgressUpdateCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Allow a student owner to submit a progress update or revision response and notify supervisors."""
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == current_user.id).first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    note = SupervisionNote(
+        project_id=project.id,
+        author_id=current_user.id,
+        author_name=current_user.full_name,
+        note_type=payload.update_type,
+        title=payload.title.strip(),
+        content=payload.content.strip(),
+        status="open",
+    )
+    db.add(note)
+    if payload.progress_percent is not None:
+        project.progress_percent = payload.progress_percent
+        if project.progress_percent >= 100 and project.status == "approved":
+            project.status = "final_submission"
+
+    for recipient_id in {project.supervisor_id, project.co_supervisor_id}:
+        if recipient_id:
+            _create_notification(
+                db,
+                user_id=recipient_id,
+                title=f"Student {payload.update_type}: {payload.title.strip()}",
+                message=f"{current_user.full_name} posted an update on “{project.title}”.",
+                category="supervision",
+                link="/faculty/supervision",
+            )
+    db.commit()
+    db.refresh(note)
+    return {
+        "id": note.id,
+        "project_id": note.project_id,
+        "author_name": note.author_name,
+        "note_type": note.note_type,
+        "title": note.title,
+        "content": note.content,
+        "status": note.status,
+        "due_date": note.due_date,
+        "progress_percent": project.progress_percent,
+        "created_at": note.created_at.isoformat() if note.created_at else None,
+    }
+
+
+@router.patch("/faculty/proposals/{project_id}/progress")
+def update_proposal_progress(
+    project_id: int,
+    payload: FacultyProgressUpdate,
+    current_user: User = Depends(require_roles("supervisor", "co_supervisor", "hod", "instructor", "coordinator", "administrator")),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Allow assigned faculty to update project progress percentage and lifecycle status."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if not _can_access_project_as_faculty(current_user, project):
+        raise HTTPException(status_code=403, detail="You are not authorized to update progress for this project.")
+
+    if payload.progress_percent is not None:
+        project.progress_percent = payload.progress_percent
+    if payload.status is not None:
+        project.status = payload.status
+        if payload.status in ("approved", "revision_requested", "rejected", "in_review"):
+            project.review_status = payload.status
+
+    detail_msg = payload.note.strip() if payload.note else f"Progress updated to {project.progress_percent}% (status: {project.status})."
+    _create_notification(
+        db,
+        user_id=project.user_id,
+        title="Project progress updated",
+        message=f"{current_user.full_name} updated “{project.title}”: {detail_msg}",
+        category="supervision",
+        link=f"/projects/{project.id}",
+    )
+    db.commit()
+    db.refresh(project)
+    return {"id": project.id, "progress_percent": project.progress_percent, "status": project.status, "review_status": project.review_status}
+
+
+@router.get("/faculty/supervision-requests")
+def get_faculty_supervision_requests(
+    status_filter: str = Query(default=""),
+    current_user: User = Depends(require_roles("supervisor", "co_supervisor", "hod", "instructor", "coordinator", "administrator")),
+    db: Session = Depends(get_db),
+):
+    """List incoming and historical supervision requests addressed to this faculty member."""
+    return approval_service.list_faculty_supervision_requests(db, current_user, status_filter)
+
+
+@router.post("/faculty/supervision-requests/{request_id}/decision")
+def decide_faculty_supervision_request(
+    request_id: int,
+    payload: SupervisionDecisionRequest,
+    current_user: User = Depends(require_roles("supervisor", "co_supervisor", "hod", "instructor", "coordinator", "administrator")),
+    db: Session = Depends(get_db),
+):
+    """Accept or reject a supervision request addressed to this faculty member."""
+    req = db.get(SupervisorRequest, request_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail="Supervision request not found.")
+    if payload.decision == "approve":
+        return approval_service.approve_supervisor_request_as_user(db, req.request_type, req.id, current_user)
+    return approval_service.reject_supervisor_request_as_user(db, req.request_type, req.id, current_user, payload.note)
 
 
 @router.get("/faculty/decision-history")

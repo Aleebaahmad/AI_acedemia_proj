@@ -131,17 +131,26 @@ def ensure_student(user: User) -> None:
 def ensure_approver(db: Session, user: User) -> Tuple[Instructor, str]:
     """Return the linked instructor row and normalized role for an approver."""
     role = _norm_role(user)
-    if role not in ("hod", "instructor"):
+    if role not in ("hod", "instructor", "supervisor", "co_supervisor", "coordinator", "administrator"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This action is for HOD and instructor accounts only.",
+            detail="This action is for authorized faculty accounts only.",
         )
     instructor = db.query(Instructor).filter(Instructor.user_id == user.id).first()
     if instructor is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account is not linked to an instructor profile.",
+        # Auto-create a linked directory profile for active faculty accounts missing one.
+        instructor = Instructor(
+            name=user.full_name,
+            email=user.email,
+            role="hod" if role == "hod" else "teacher",
+            department=user.department,
+            user_id=user.id,
+            instructor_type="co_supervisor" if role == "co_supervisor" else "supervisor",
+            designation="HOD" if role == "hod" else "Faculty Member",
         )
+        db.add(instructor)
+        db.commit()
+        db.refresh(instructor)
     return instructor, role
 
 

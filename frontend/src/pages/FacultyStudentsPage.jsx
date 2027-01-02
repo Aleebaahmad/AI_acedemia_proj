@@ -69,6 +69,11 @@ export default function FacultyStudentsPage({ progressMode = false }) {
                     </div>
                     <div className="text-[#738196]">{p.domain}{p.deadline ? ` · Due ${p.deadline}` : ""}</div>
                     <MetricBar label="Completion" value={p.progress_percent ?? 0} color="#376DB2" />
+                    <div className="flex flex-wrap gap-3 pt-1 text-[11px] font-semibold">
+                      <Link to={`/projects/${p.id}`} className="text-[#376DB2] hover:underline">Open Project</Link>
+                      <Link to="/faculty/supervision" className="text-[#268B80] hover:underline">Track Progress</Link>
+                      <Link to="/faculty/reviews" className="text-[#193452] hover:underline">Review</Link>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -81,6 +81,7 @@ async def create_supervisor_request(
             supervisor_id=_int_or_none(form.get("supervisor_id")),
             instructor_id=_int_or_none(form.get("instructor_id")),
             co_supervisor_id=_int_or_none(form.get("co_supervisor_id")),
+            project_id=_int_or_none(form.get("project_id")),
             message=str(form.get("message") or ""),
         )
         upload = form.get("file")
@@ -103,6 +104,7 @@ async def create_supervisor_request(
         message=payload.message,
         filename=filename,
         content=content,
+        project_id=payload.project_id,
     )
 
 

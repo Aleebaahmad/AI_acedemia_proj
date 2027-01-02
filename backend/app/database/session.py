@@ -159,7 +159,7 @@ def _migrate_sqlite_applications() -> None:
 
 
 def _migrate_sqlite_supervisor_requests() -> None:
-    """Add the optional co-supervisor column to an existing SQLite database."""
+    """Add optional co-supervisor and project columns to an existing SQLite database."""
     if not settings.effective_database_url.startswith("sqlite"):
         return
     with engine.begin() as conn:
@@ -180,6 +180,10 @@ def _migrate_sqlite_supervisor_requests() -> None:
             ("file_name", "VARCHAR(255)"),
             ("file_path", "VARCHAR(500)"),
             ("file_size", "INTEGER"),
+            (
+                "project_id",
+                "INTEGER REFERENCES projects(id) ON DELETE SET NULL",
+            ),
         ]
         if columns:
             for col_name, col_def in additions:

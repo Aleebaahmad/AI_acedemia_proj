@@ -7,11 +7,14 @@ import ApprovalsPage from "./pages/ApprovalsPage";
 import AssistantPage from "./pages/AssistantPage";
 import {
   AuthCallbackPage,
+  FacultyRegisterPage,
   FacultyRequestPage,
   ForgotPasswordPage,
   LoginPage,
   RegisterPage,
+  ResetPasswordPage,
 } from "./pages/AuthPages";
+import FacultyRequestsPage from "./pages/FacultyRequestsPage";
 import BatchPage from "./pages/BatchPage";
 import DashboardPage from "./pages/DashboardPage";
 import DecisionHistoryPage from "./pages/DecisionHistoryPage";
@@ -47,8 +50,10 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/faculty-register" element={<FacultyRegisterPage />} />
           <Route path="/faculty-request" element={<FacultyRequestPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/invoice-action/:token" element={<InvoiceActionPage />} />
           <Route path="/approval-action/:token" element={<InvoiceActionPage />} />
@@ -90,6 +95,14 @@ function App() {
               element={
                 <ProtectedRoute requireFaculty>
                   <FacultyDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/faculty/requests"
+              element={
+                <ProtectedRoute requireFaculty>
+                  <FacultyRequestsPage />
                 </ProtectedRoute>
               }
             />

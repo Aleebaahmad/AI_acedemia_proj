@@ -137,9 +137,12 @@ def test_faculty_access_request_requires_admin_approval(env_client):
     req_id = req.json()["id"]
     assert req.json()["status"] == "pending"
 
-    # Cannot log in before admin approval!
+    # Cannot log in before admin approval (returns 403 only with matching password, 401 otherwise)
+    login_wrong = client.post("/api/v1/auth/login", json={"email": "sana@edu.org", "password": "WrongPassword123"})
+    assert login_wrong.status_code == 401
     login_before = client.post("/api/v1/auth/login", json={"email": "sana@edu.org", "password": "FacultyPassword123"})
-    assert login_before.status_code == 401
+    assert login_before.status_code == 403
+    assert "pending administrator approval" in login_before.json()["detail"].lower()
 
     # Admin approves request
     approved = client.post(

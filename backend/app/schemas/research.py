@@ -43,6 +43,31 @@ class ProfileUpdateRequest(BaseModel):
     research_interests: Optional[str] = Field(default=None, max_length=500)
 
 
+class FacultyRegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=150)
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+    institution: Optional[str] = Field(default=None, max_length=200)
+    department: Optional[str] = Field(default=None, max_length=150)
+    designation: Optional[str] = Field(default=None, max_length=150)
+    area_of_interest: Optional[str] = Field(default=None, max_length=1000)
+    role: str = Field(default="supervisor", pattern="^(supervisor|co_supervisor)$")
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+
+
+class ResetPasswordConfirmRequest(BaseModel):
+    token: str = Field(..., min_length=16, max_length=256)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class ResetPasswordResponse(BaseModel):
+    message: str
+    delivery_mode: Optional[str] = None
+
+
 class FacultyAccessRequestCreate(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=150)
     email: str = Field(..., min_length=5, max_length=255)
@@ -91,6 +116,7 @@ class AuthResponse(BaseModel):
 class AuthConfigOut(BaseModel):
     local_auth_enabled: bool = True
     supabase_enabled: bool = False
+    smtp_configured: bool = False
     database_backend: str
 
 
@@ -147,7 +173,9 @@ class ProjectOut(BaseModel):
     status: str
     review_status: str = "pending"
     supervisor_id: Optional[str] = None
+    supervisor_name: Optional[str] = None
     co_supervisor_id: Optional[str] = None
+    co_supervisor_name: Optional[str] = None
     is_public_repository: bool = False
     deadline: Optional[str] = None
     progress_percent: int = 0
@@ -260,11 +288,38 @@ class ProposalReviewCreate(BaseModel):
 
 
 class SupervisionNoteCreate(BaseModel):
-    note_type: str = Field(default="meeting", pattern="^(meeting|milestone|action|revision)$")
+    note_type: str = Field(default="meeting", pattern="^(meeting|milestone|action|revision|update|submission)$")
     title: str = Field(..., min_length=2, max_length=200)
     content: str = Field(..., min_length=3, max_length=4000)
-    status: str = Field(default="open", pattern="^(open|completed|overdue)$")
+    status: str = Field(default="open", pattern="^(open|completed|overdue|reviewed)$")
     due_date: Optional[str] = Field(default=None, max_length=40)
+
+
+class SupervisionNoteUpdate(BaseModel):
+    status: Optional[str] = Field(default=None, pattern="^(open|completed|overdue|reviewed)$")
+    content: Optional[str] = Field(default=None, min_length=3, max_length=4000)
+    title: Optional[str] = Field(default=None, min_length=2, max_length=200)
+
+
+class StudentProgressUpdateCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=200)
+    content: str = Field(..., min_length=5, max_length=4000)
+    progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
+    update_type: str = Field(default="update", pattern="^(update|submission|revision)$")
+
+
+class FacultyProgressUpdate(BaseModel):
+    progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
+    status: Optional[str] = Field(
+        default=None,
+        pattern="^(submitted|analyzed|in_review|revision_requested|approved|development|final_submission|completed|rejected)$",
+    )
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class SupervisionDecisionRequest(BaseModel):
+    decision: str = Field(..., pattern="^(approve|reject)$")
+    note: Optional[str] = Field(default=None, max_length=500)
 
 
 class AssistantRequest(BaseModel):

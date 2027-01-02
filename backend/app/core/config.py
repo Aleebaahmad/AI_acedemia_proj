@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     # Student Invoice module
     FRONTEND_URL: str = "http://localhost:5173"
     INVOICE_TOKEN_EXPIRE_HOURS: int = 72
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 30
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""

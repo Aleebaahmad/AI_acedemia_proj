@@ -156,7 +156,7 @@ export function LoginPage() {
       </form>
 
       <div className="mt-4 flex flex-col gap-2 text-center text-xs text-[#738196]">
-        <Link to="/forgot-password" className="font-medium hover:text-[#376DB2]">
+        <Link to={`/forgot-password?portal=${portal}`} className="font-medium hover:text-[#376DB2]">
           Forgot password?
         </Link>
         {portal === "student" ? (
@@ -167,11 +167,19 @@ export function LoginPage() {
             </Link>
           </div>
         ) : (
-          <div>
-            Need faculty access?{" "}
-            <Link to="/faculty-request" className="font-semibold text-[#268B80] hover:underline">
-              Submit Faculty Access Request
-            </Link>
+          <div className="space-y-1.5">
+            <div>
+              New faculty member?{" "}
+              <Link to="/faculty-register" className="font-semibold text-[#268B80] hover:underline">
+                Create Faculty Account
+              </Link>
+            </div>
+            <div>
+              HOD or Coordinator?{" "}
+              <Link to="/faculty-request" className="font-medium text-[#738196] hover:text-[#193452] hover:underline">
+                Request elevated role access
+              </Link>
+            </div>
           </div>
         )}
       </div>
@@ -425,50 +433,357 @@ export function FacultyRequestPage() {
   );
 }
 
-export function ForgotPasswordPage() {
-  const { sendPasswordReset, supabaseConfig } = useAuth();
-  const [email, setEmail] = useState("");
+export function FacultyRegisterPage() {
+  const { facultyRegister } = useAuth();
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState({
+    full_name: "",
+    email: "",
+    password: "",
+    confirm_password: "",
+    institution: "",
+    department: "Computer Science",
+    designation: "Assistant Professor",
+    area_of_interest: "",
+    role: "supervisor",
+  });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    setNotice("");
+    if (form.password !== form.confirm_password) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (form.password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
     setSubmitting(true);
     try {
-      await sendPasswordReset(email);
-      setNotice("If an account exists for that email, a password recovery link has been sent.");
+      await facultyRegister({
+        full_name: form.full_name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        institution: form.institution.trim() || null,
+        department: form.department.trim() || null,
+        designation: form.designation.trim() || null,
+        area_of_interest: form.area_of_interest.trim() || null,
+        role: form.role,
+      });
+      navigate("/faculty/dashboard", { replace: true });
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Faculty registration failed.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <AuthShell subtitle="Password Recovery">
-      <h1 className="text-xl font-bold text-[#193452]">Reset Password</h1>
-      <p className="mt-1 text-xs text-[#738196]">
-        {supabaseConfig?.enabled
-          ? "Enter your email address to receive a recovery link."
-          : "Local JWT mode is active. Contact your department administrator to reset your password."}
+    <AuthShell subtitle="Create a faculty supervision account">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h1 className="text-xl font-bold text-[#193452]">Faculty Registration</h1>
+        <span className="iq-badge border border-[#C4E7E2] bg-[#E8F5F3] text-[#19635B]">Faculty Role</span>
+      </div>
+      <p className="text-xs text-[#738196]">
+        Register as a Supervisor or Co-supervisor to sign in immediately, appear in the faculty
+        directory, and receive student supervision requests. Elevated roles (HOD / Coordinator) require{" "}
+        <Link to="/faculty-request" className="font-semibold text-[#376DB2] hover:underline">
+          administrator verification
+        </Link>.
       </p>
+
       {error && <div className="mt-4"><ErrorNotification message={error} onClose={() => setError("")} /></div>}
-      {notice && <div className="mt-4"><SuccessNotification message={notice} /></div>}
+
+      <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="iq-label" htmlFor="freg-name">Full Name *</label>
+            <input id="freg-name" required minLength={2} className="iq-input" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Dr. Ahmed Raza" />
+          </div>
+          <div>
+            <label className="iq-label" htmlFor="freg-role">Role *</label>
+            <select id="freg-role" className="iq-input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              <option value="supervisor">Supervisor</option>
+              <option value="co_supervisor">Co-supervisor</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className="iq-label" htmlFor="freg-email">Institutional Email *</label>
+          <input id="freg-email" type="email" required className="iq-input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="faculty@university.edu" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="iq-label" htmlFor="freg-dept">Department</label>
+            <input id="freg-dept" className="iq-input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} placeholder="Computer Science" />
+          </div>
+          <div>
+            <label className="iq-label" htmlFor="freg-desig">Designation</label>
+            <input id="freg-desig" className="iq-input" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="Assistant Professor" />
+          </div>
+        </div>
+        <div>
+          <label className="iq-label" htmlFor="freg-inst">University / Institution</label>
+          <input id="freg-inst" className="iq-input" value={form.institution} onChange={(e) => setForm({ ...form, institution: e.target.value })} placeholder="University name" />
+        </div>
+        <div>
+          <label className="iq-label" htmlFor="freg-area">Research Interests</label>
+          <input id="freg-area" className="iq-input" value={form.area_of_interest} onChange={(e) => setForm({ ...form, area_of_interest: e.target.value })} placeholder="NLP, Computer Vision, Cybersecurity" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="iq-label" htmlFor="freg-pass">Password (min 8 chars) *</label>
+            <input id="freg-pass" type={showPassword ? "text" : "password"} required minLength={8} className="iq-input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Min 8 characters" />
+          </div>
+          <div>
+            <label className="iq-label" htmlFor="freg-confirm">Confirm Password *</label>
+            <input id="freg-confirm" type={showPassword ? "text" : "password"} required minLength={8} className="iq-input" value={form.confirm_password} onChange={(e) => setForm({ ...form, confirm_password: e.target.value })} placeholder="Repeat password" />
+          </div>
+        </div>
+        <label className="flex items-center gap-2 text-xs text-[#5B6B82] cursor-pointer">
+          <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+          Show passwords
+        </label>
+        <button type="submit" disabled={submitting} className="iq-btn-accent w-full py-2.5">
+          {submitting ? "Creating Faculty Account..." : "Create Faculty Account"}
+        </button>
+      </form>
+
+      <p className="mt-4 text-center text-xs text-[#738196]">
+        Already registered?{" "}
+        <Link to="/login?portal=faculty" className="font-semibold text-[#376DB2] hover:underline">Faculty Login</Link>
+      </p>
+    </AuthShell>
+  );
+}
+
+
+export function ForgotPasswordPage() {
+  const { sendPasswordReset, authConfig, supabaseConfig } = useAuth();
+  const [searchParams] = useSearchParams();
+  const portal = searchParams.get("portal") === "faculty" ? "faculty" : "student";
+
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deliveryMode, setDeliveryMode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const cleaned = email.trim();
+    if (!cleaned || !cleaned.includes("@") || !cleaned.includes(".")) {
+      setError("Please enter a valid registered email address.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    setSubmitting(true);
+    try {
+      const res = await sendPasswordReset(cleaned, false);
+      setNotice(
+        res?.message || "If an account with that email exists, a password reset link has been sent."
+      );
+      setDeliveryMode(res?.delivery_mode || (authConfig?.smtp_configured ? "smtp" : "dev_console"));
+    } catch (err) {
+      setError(err.message || "Could not process your password reset request.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthShell subtitle={portal === "faculty" ? "Faculty Password Recovery" : "Student Password Recovery"}>
+      <h1 className="text-xl font-bold text-[#193452]">Forgot Password</h1>
+      <p className="mt-1 text-xs text-[#738196]">
+        Enter your registered email address and click <strong>Proceed</strong> to receive a secure,
+        single-use password reset link.
+      </p>
+
+      {error && <div className="mt-4"><ErrorNotification message={error} onClose={() => setError("")} /></div>}
+      {notice && (
+        <div className="mt-4 space-y-2">
+          <SuccessNotification message={notice} />
+          {deliveryMode === "dev_console" && !supabaseConfig?.enabled && (
+            <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+              <strong>Development Mode:</strong> Outbound SMTP is not configured in <code>backend/.env</code>.
+              The reset link has been written to the backend server console for local verification.
+            </div>
+          )}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <div>
-          <label className="iq-label">Email Address</label>
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="iq-input" placeholder="you@university.edu" />
+          <label className="iq-label" htmlFor="fp-email">Registered Email Address</label>
+          <input
+            id="fp-email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="iq-input"
+            placeholder={portal === "faculty" ? "faculty@university.edu" : "student@university.edu"}
+          />
         </div>
-        <button type="submit" disabled={submitting || !supabaseConfig?.enabled} className="iq-btn-primary w-full py-2.5">
-          {submitting ? "Sending..." : "Send Recovery Link"}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="iq-btn-primary w-full py-2.5"
+        >
+          {submitting ? "Processing..." : "Proceed"}
         </button>
       </form>
       <p className="mt-4 text-center text-xs text-[#738196]">
-        <Link to="/login" className="font-semibold text-[#376DB2] hover:underline">Back to Sign In</Link>
+        <Link to={`/login?portal=${portal}`} className="font-semibold text-[#376DB2] hover:underline">
+          &larr; Back to {portal === "faculty" ? "Faculty" : "Student"} Sign In
+        </Link>
       </p>
+    </AuthShell>
+  );
+}
+
+
+export function ResetPasswordPage() {
+  const { resetPassword } = useAuth();
+  const [searchParams] = useSearchParams();
+  const token = (searchParams.get("token") || "").trim();
+
+  const [checking, setChecking] = useState(Boolean(token));
+  const [tokenValid, setTokenValid] = useState(false);
+  const [tokenMessage, setTokenMessage] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!token) {
+      setChecking(false);
+      setTokenValid(false);
+      setTokenMessage("Missing password reset token. Please request a new reset link.");
+      return;
+    }
+    let active = true;
+    authApi
+      .validateResetToken(token)
+      .then((res) => {
+        if (!active) return;
+        setTokenValid(Boolean(res?.valid));
+        setTokenMessage(res?.message || "");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setTokenValid(false);
+        setTokenMessage(err.message || "Unable to validate this reset link.");
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await resetPassword(token, newPassword, false);
+      setDone(true);
+    } catch (err) {
+      setError(err.message || "Unable to update your password.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthShell subtitle="Set a new account password">
+      {done ? (
+        <div className="text-center space-y-3 py-2">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#ECFDF5] text-[#166534]">
+            <IconCheckCircle className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-[#193452]">Password Updated</h1>
+          <p className="text-sm text-[#738196]">
+            Your password has been securely updated and this reset link has been invalidated.
+          </p>
+          <div className="pt-2">
+            <Link to="/login" className="iq-btn-primary">Sign In with New Password</Link>
+          </div>
+        </div>
+      ) : checking ? (
+        <div className="py-6 text-center text-sm text-[#738196]">Validating your reset link...</div>
+      ) : !tokenValid ? (
+        <div className="space-y-4">
+          <h1 className="text-xl font-bold text-[#193452]">Link Invalid or Expired</h1>
+          <ErrorNotification message={tokenMessage || "This reset link cannot be used."} />
+          <Link to="/forgot-password" className="iq-btn-primary w-full">
+            Request a New Reset Link
+          </Link>
+        </div>
+      ) : (
+        <>
+          <h1 className="text-xl font-bold text-[#193452]">Create New Password</h1>
+          <p className="mt-1 text-xs text-[#738196]">
+            Choose a strong password of at least 8 characters.
+          </p>
+          {error && <div className="mt-4"><ErrorNotification message={error} onClose={() => setError("")} /></div>}
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div>
+              <label className="iq-label" htmlFor="rp-new">New Password</label>
+              <input
+                id="rp-new"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                className="iq-input"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 8 characters"
+              />
+            </div>
+            <div>
+              <label className="iq-label" htmlFor="rp-confirm">Confirm New Password</label>
+              <input
+                id="rp-confirm"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                className="iq-input"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Repeat new password"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[#5B6B82] cursor-pointer">
+              <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+              Show passwords
+            </label>
+            <button type="submit" disabled={submitting} className="iq-btn-primary w-full py-2.5">
+              {submitting ? "Updating Password..." : "Update Password"}
+            </button>
+          </form>
+        </>
+      )}
     </AuthShell>
   );
 }
