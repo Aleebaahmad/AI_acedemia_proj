@@ -227,93 +227,47 @@ def _send_supervisor_email(
         if request.co_supervisor_id
         else None
     )
-    hod = db.get(Instructor, request.hod_id) if request.hod_id else None
-    message_text = request.message or "(No message)"
-
     info_rows: List[Tuple[str, str]] = [
         ("Student", student_line),
         ("Request type", type_label),
         ("Route", route_label),
     ]
-    if hod is not None:
-        info_rows.append(("HOD", hod.name))
-    if instructor is not None:
-        info_rows.append(
-            (
-                "Supervisor",
-                f"{instructor.name} "
-                f"({invoice_service.instructor_type_label(instructor.instructor_type) or 'Supervisor'})",
-            )
-        )
-    if co_supervisor is not None:
-        info_rows.append(
-            (
-                "Co-supervisor",
-                f"{co_supervisor.name} "
-                f"({invoice_service.instructor_type_label(co_supervisor.instructor_type) or 'Co-supervisor'})",
-            )
-        )
-    info_rows.append(("Student message", message_text))
 
     if step == "hod":
         subject = f"{type_label} request: approval needed from {student.full_name}"
-        intro = [
-            f"{student_line} sent a {type_label} request.",
-            "The HOD must approve it first. After approval, the supervisor gets a new email.",
-        ]
+        header = f"{student_line} sent a {type_label} request that needs HOD approval."
         action_hint = "Approve to send the request to the supervisor. Reject needs a short note."
     elif approved_by_hod:
         subject = f"{type_label} request: HOD approved request from {student.full_name}"
-        intro = [
-            f"The HOD approved the {type_label} request from {student_line}.",
-            "The request is addressed to you as the supervisor.",
-        ]
+        header = f"The HOD approved the {type_label} request from {student_line}."
         action_hint = "Approve to finish this request. Reject needs a short note."
     else:
         subject = f"{type_label} request: approval needed from {student.full_name}"
-        intro = [
-            f"{student_line} sent a {type_label} request.",
-            "The request is addressed to you as the supervisor. It goes to you directly.",
-        ]
+        header = (
+            f"{student_line} sent a {type_label} request "
+            "that needs supervisor approval."
+        )
         action_hint = "Approve to finish this request. Reject needs a short note."
 
     body_lines = [
         f"Dear {recipient.name},",
         "",
-        *intro,
+        header,
         "",
-        f"Student: {student_line}",
-        f"Request type: {type_label}",
-        f"Route: {route_label}",
+        f"Student\t{student_line}",
+        f"Request type\t{type_label}",
+        f"Route\t{route_label}",
+        "",
+        "Open one of the links below to approve or reject this request.",
+        f"Approve: {approve_url}",
+        f"Reject: {reject_url}",
+        "",
+        action_hint,
+        f"The link is valid for {hours} hours and works one time.",
     ]
-    if hod is not None:
-        body_lines.append(f"HOD: {hod.name}")
-    if instructor is not None:
-        body_lines.append(
-            f"Supervisor: {instructor.name} "
-            f"({invoice_service.instructor_type_label(instructor.instructor_type) or 'Supervisor'})"
-        )
-    if co_supervisor is not None:
-        body_lines.append(
-            f"Co-supervisor: {co_supervisor.name} "
-            f"({invoice_service.instructor_type_label(co_supervisor.instructor_type) or 'Co-supervisor'})"
-        )
-    body_lines.extend(
-        [
-            f"Student message: {message_text}",
-            "",
-            "Open one of the links below to approve or reject this request.",
-            f"Approve: {approve_url}",
-            f"Reject: {reject_url}",
-            "",
-            action_hint,
-            f"The link is valid for {hours} hours and works one time.",
-        ]
-    )
     html_body = invoice_service.build_email_html(
-        intro_lines=intro,
+        intro_lines=[header],
         info_rows=info_rows,
-        message_text=message_text,
         approve_url=approve_url,
         reject_url=reject_url,
         footer_lines=[
@@ -430,17 +384,8 @@ def submit_supervisor_request(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Choose a valid route: Instructor only or HOD then Instructor.",
         )
-    clean_message = (message or "").strip()
-    if not clean_message:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please write a short message for the supervisor.",
-        )
-    if len(clean_message) > 2000:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The message must be 2000 characters or less.",
-        )
+    # Student messages are no longer used. Old rows keep their text.
+    clean_message = ""
 
     supervisor = db.get(Instructor, instructor_id) if instructor_id else None
     if supervisor is None or supervisor.instructor_type not in invoice_service.SUPERVISOR_TYPES:
@@ -638,7 +583,7 @@ def _approve_request_at_instructor(
             title="Supervision request accepted",
             message=f"{sup_name} accepted your {REQUEST_TYPE_LABELS.get(request.request_type, 'supervision')} request{proj_hint}.",
             category="supervision",
-            link=f"/projects/{linked_project.id}" if linked_project else "/supervisor-requests",
+            link=f"/projects/{linked_project.id}" if linked_project else "/fyp-supervisor-request",
         )
     )
     if co_sup and co_sup.user_id:
@@ -683,7 +628,7 @@ def _reject_supervisor_request(
             title="Supervision request declined",
             message=f"{who} declined your request: {clean_note[:180]}",
             category="supervision",
-            link="/supervisor-requests",
+            link="/fyp-supervisor-request",
         )
     )
     db.commit()
@@ -856,8 +801,16 @@ def _sort_key(value: datetime) -> float:
     return invoice_service.as_utc(value).timestamp()
 
 
-def list_waiting_items(db: Session, current_user: User) -> List[ApprovalItemOut]:
-    """List only items addressed to this approver and waiting for this approver."""
+def list_waiting_items(
+    db: Session, current_user: User, urgent_only: bool = False
+) -> List[ApprovalItemOut]:
+    """List only items addressed to this approver and waiting for this approver.
+
+    A HOD also sees Student Invoice applications that the HOD already approved
+    and that wait for the instructor (awaiting_instructor=True). Those rows let
+    the HOD send an urgent email to the instructor. Urgent items come first,
+    then newest first. urgent_only=true keeps only urgent items.
+    """
     instructor, role = invoice_service.ensure_approver(db, current_user)
     items: List[ApprovalItemOut] = []
 
@@ -875,6 +828,20 @@ def list_waiting_items(db: Session, current_user: User) -> List[ApprovalItemOut]
         item.waiting_for_me = True
         items.append(item)
 
+    # HOD: applications already approved by this HOD and waiting for the instructor
+    if role == "hod":
+        awaiting_query = db.query(Application).filter(
+            Application.recipient_id == instructor.id,
+            Application.status == STATUS_PENDING_INSTRUCTOR,
+            Application.route == ROUTE_HOD_THEN_INSTRUCTOR,
+            Application.approved_by_hod == instructor.id,
+        )
+        for application in awaiting_query.all():
+            item = invoice_service.serialize_application_item(db, application)
+            item.waiting_for_me = False
+            item.awaiting_instructor = True
+            items.append(item)
+
     # b) FYP supervisor requests and c) Research supervisor requests
     request_query = db.query(SupervisorRequest).filter(
         or_(
@@ -889,13 +856,23 @@ def list_waiting_items(db: Session, current_user: User) -> List[ApprovalItemOut]
         item.waiting_for_me = True
         items.append(item)
 
-    items.sort(key=lambda item: _sort_key(item.created_at), reverse=True)
+    # Urgent first, then newest first.
+    items.sort(
+        key=lambda item: (1 if item.is_urgent else 0, _sort_key(item.created_at)),
+        reverse=True,
+    )
+    if urgent_only:
+        items = [item for item in items if item.is_urgent]
     return items
 
 
 def get_approver_counts(db: Session, current_user: User) -> ApprovalCountsOut:
     instructor, _role = invoice_service.ensure_approver(db, current_user)
-    waiting = len(list_waiting_items(db, current_user))
+    waiting_items = [
+        item for item in list_waiting_items(db, current_user) if item.waiting_for_me
+    ]
+    waiting = len(waiting_items)
+    urgent_waiting = sum(1 for item in waiting_items if item.is_urgent)
 
     approved_invoices = (
         db.query(Application)
@@ -932,6 +909,7 @@ def get_approver_counts(db: Session, current_user: User) -> ApprovalCountsOut:
         waiting_for_me=waiting,
         approved_by_me=approved_invoices + approved_requests,
         rejected_by_me=rejected_invoices + rejected_requests,
+        urgent_waiting=urgent_waiting,
     )
 
 
@@ -967,6 +945,22 @@ def resend_request_email(
             db, request_id, current_user
         )
     return resend_supervisor_request_email(db, request_type, request_id, current_user)
+
+
+def mark_invoice_urgent(
+    db: Session, application_id: int, current_user: User, reason: Optional[str]
+) -> ActionResponse:
+    return invoice_service.mark_urgent_as_hod(
+        db, application_id, current_user, reason
+    )
+
+
+def send_invoice_urgent_to_instructor(
+    db: Session, application_id: int, current_user: User, reason: Optional[str]
+) -> ActionResponse:
+    return invoice_service.send_urgent_to_instructor(
+        db, application_id, current_user, reason
+    )
 
 
 # ---------------------------------------------------------------------------

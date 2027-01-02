@@ -72,6 +72,8 @@ class Application(Base):
         Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
     )
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_urgent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    urgency_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(40), default="Pending at HOD", nullable=False)
     rejection_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     approved_by_hod: Mapped[Optional[int]] = mapped_column(
@@ -155,6 +157,29 @@ class SupervisorRequest(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )
+
+
+class ResearchRequest(Base):
+    """Direct research request email sent from a student to a faculty member.
+
+    status is 'sent' or 'failed'. sent_at is None while failed.
+    """
+
+    __tablename__ = "research_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    student_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    faculty_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("instructors.id", ondelete="SET NULL"), nullable=True
+    )
+    topic_note: Mapped[str] = mapped_column(Text, nullable=False)
+    email_subject: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    email_body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="failed")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class SupervisorRequestToken(Base):

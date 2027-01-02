@@ -289,20 +289,18 @@ def test_complete_student_faculty_supervision_workflow(test_env):
     assert up.status_code == 201, up.text
 
     # 4. Student discovers faculty in options
-    opts = client.get("/api/v1/supervisor-requests/options", headers=stu_h)
+    opts = client.get("/api/v1/fyp-supervisor-requests/options", headers=stu_h)
     assert opts.status_code == 200
     f1_entry = next(i for i in opts.json()["instructors"] if i["name"] == "Dr. Primary Supervisor")
 
-    # 5. Student submits supervision request linked to project_id
+    # 5. Student submits FYP supervision request linked to project_id
     req = client.post(
-        "/api/v1/supervisor-requests",
+        "/api/v1/fyp-supervisor-requests",
         headers=stu_h,
         json={
-            "request_type": "fyp_supervisor",
             "route": "instructor_only",
             "project_id": proj_id,
             "instructor_id": f1_entry["id"],
-            "message": "Please supervise my AgriTech FYP project.",
         },
     )
     assert req.status_code == 201, req.text
@@ -311,14 +309,12 @@ def test_complete_student_faculty_supervision_workflow(test_env):
 
     # Duplicate pending request blocked with 409
     dup_req = client.post(
-        "/api/v1/supervisor-requests",
+        "/api/v1/fyp-supervisor-requests",
         headers=stu_h,
         json={
-            "request_type": "fyp_supervisor",
             "route": "instructor_only",
             "project_id": proj_id,
             "instructor_id": f1_entry["id"],
-            "message": "Duplicate request attempt.",
         },
     )
     assert dup_req.status_code == 409

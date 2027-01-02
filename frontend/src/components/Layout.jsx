@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { notificationsApi } from "../services/api";
+import { approvalsApi, notificationsApi } from "../services/api";
 import {
   IconArchive,
   IconAward,
@@ -47,7 +47,8 @@ const STUDENT_NAV = [
   { group: "Academic Records", items: [
     { to: "/reports", label: "My Reports", icon: IconFileText },
     { to: "/feedback", label: "Student Voice", icon: IconMessage },
-    { to: "/supervisor-requests", label: "Supervisor Requests", icon: IconUserCheck },
+    { to: "/fyp-supervisor-request", label: "FYP Supervisor Request", icon: IconUserCheck },
+    { to: "/research-requests", label: "Research Request", icon: IconBook },
     { to: "/invoices", label: "Student Invoices", icon: IconReceipt },
   ]},
   { group: "Account", items: [
@@ -108,6 +109,7 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [urgentWaiting, setUrgentWaiting] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -126,6 +128,23 @@ export default function Layout() {
       active = false;
     };
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!faculty) {
+      setUrgentWaiting(0);
+      return undefined;
+    }
+    let active = true;
+    approvalsApi
+      .counts()
+      .then((res) => {
+        if (active) setUrgentWaiting(res?.urgent_waiting || 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [faculty, location.pathname]);
 
   const activeTitle = (() => {
     for (const g of navGroups) {
@@ -169,6 +188,7 @@ export default function Layout() {
               {group.items.map((item) => {
                 const IconComp = item.icon;
                 const isNotif = item.to === "/notifications";
+                const isApprovals = item.to === "/approvals";
                 return (
                   <NavLink
                     key={item.to}
@@ -195,6 +215,14 @@ export default function Layout() {
                         {isNotif && unreadCount > 0 && (
                           <span className="rounded-full bg-[#376DB2] px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
                             {unreadCount > 99 ? "99+" : unreadCount}
+                          </span>
+                        )}
+                        {isApprovals && urgentWaiting > 0 && (
+                          <span
+                            className="rounded-full bg-[#B91C1C] px-1.5 py-0.5 text-[10px] font-bold text-white leading-none"
+                            title="Urgent requests waiting for you"
+                          >
+                            {urgentWaiting > 99 ? "99+" : urgentWaiting}
                           </span>
                         )}
                       </>

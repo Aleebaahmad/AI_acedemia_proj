@@ -26,6 +26,8 @@ class ApprovalItemOut(BaseModel):
     co_supervisor_email: Optional[str] = None
     co_supervisor_type: Optional[str] = None
     message: Optional[str] = None
+    is_urgent: bool = False
+    urgency_reason: Optional[str] = None
     status: str
     rejection_note: Optional[str] = None
     file_name: Optional[str] = None
@@ -33,12 +35,18 @@ class ApprovalItemOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     waiting_for_me: bool = False
+    awaiting_instructor: bool = False
 
 
 class ApprovalCountsOut(BaseModel):
     waiting_for_me: int = 0
     approved_by_me: int = 0
     rejected_by_me: int = 0
+    urgent_waiting: int = 0
+
+
+class UrgentReasonRequest(BaseModel):
+    reason: str = ""
 
 
 class SupervisorRequestCreate(BaseModel):
@@ -93,6 +101,33 @@ class DirectoryEntryOut(BaseModel):
 class SupervisorOptionsOut(BaseModel):
     instructors: List[DirectoryEntryOut] = []
     hods: List[DirectoryEntryOut] = []
+
+
+class ResearchFacultyOut(BaseModel):
+    id: int
+    name: str
+    designation: Optional[str] = None
+    area_of_interest: Optional[str] = None
+    has_email: bool = False
+
+
+class ResearchRequestCreate(BaseModel):
+    faculty_id: Optional[int] = None
+    topic_note: str = ""
+
+
+class ResearchRequestOut(BaseModel):
+    id: int
+    faculty_id: Optional[int] = None
+    faculty_name: Optional[str] = None
+    designation: Optional[str] = None
+    area_of_interest: Optional[str] = None
+    topic_note: str
+    email_subject: str
+    email_body: str
+    sent_at: Optional[datetime] = None
+    status: str
+    created_at: datetime
 
 
 class FacultyOut(BaseModel):

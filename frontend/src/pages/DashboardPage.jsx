@@ -14,7 +14,7 @@ import {
 import { MetricBar } from "../components/Charts";
 import { StatusPill } from "../components/ScoreBadge";
 import { ErrorNotification } from "../components/Notifications";
-import { dashboardApi } from "../services/api";
+import { dashboardApi, invoicesApi } from "../services/api";
 
 function formatShortDate(value) {
   if (!value) return "—";
@@ -26,16 +26,18 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const faculty = isFacultyUser(user);
   const [summary, setSummary] = useState(null);
+  const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (faculty) return;
     let active = true;
-    dashboardApi
-      .summary()
-      .then((data) => {
-        if (active) setSummary(data);
+    Promise.all([dashboardApi.summary(), invoicesApi.list().catch(() => [])])
+      .then(([data, apps]) => {
+        if (!active) return;
+        setSummary(data);
+        setApplications(apps || []);
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -47,6 +49,13 @@ export default function DashboardPage() {
       active = false;
     };
   }, [faculty]);
+
+  const invoiceCounts = {
+    "Pending at HOD": applications.filter((app) => app.status === "Pending at HOD").length,
+    "Pending at Instructor": applications.filter((app) => app.status === "Pending at Instructor").length,
+    Approved: applications.filter((app) => app.status === "Approved").length,
+    Rejected: applications.filter((app) => app.status === "Rejected").length,
+  };
 
   if (faculty) {
     return <Navigate to="/faculty/dashboard" replace />;
@@ -254,9 +263,9 @@ export default function DashboardPage() {
 
           {/* Compact link to friend-contributed invoice & supervisor request flows */}
           <div className="grid grid-cols-2 gap-3">
-            <Link to="/supervisor-requests" className="iq-card-hover p-3.5 text-xs space-y-1">
+            <Link to="/fyp-supervisor-request" className="iq-card-hover p-3.5 text-xs space-y-1">
               <IconUserCheck className="h-4 w-4 text-[#268B80]" />
-              <div className="font-semibold text-[#193452]">Supervisor Requests</div>
+              <div className="font-semibold text-[#193452]">FYP Supervisor Request</div>
               <div className="text-[#738196]">{summary?.pending_supervisor_requests ?? 0} pending</div>
             </Link>
             <Link to="/invoices" className="iq-card-hover p-3.5 text-xs space-y-1">
@@ -267,6 +276,81 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Student Invoice status and recent applications */}
+      <section className="iq-card p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[#193452]">Student Invoice Applications</h2>
+            <p className="text-xs text-[#738196]">Track the email approval status of your invoice requests.</p>
+          </div>
+          <Link to="/invoices" className="text-xs font-semibold text-[#376DB2] hover:underline">
+            Open Student Invoice
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            { label: "Pending at HOD", value: invoiceCounts["Pending at HOD"], tone: "text-[#92400E]" },
+            { label: "Pending at Instructor", value: invoiceCounts["Pending at Instructor"], tone: "text-[#2C5A96]" },
+            { label: "Approved", value: invoiceCounts.Approved, tone: "text-[#166534]" },
+            { label: "Rejected", value: invoiceCounts.Rejected, tone: "text-[#991B1B]" },
+          ].map((item) => (
+            <div key={item.label} className="rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4">
+              <div className="text-xs text-[#738196]">{item.label}</div>
+              <div className={`mt-1 text-2xl font-bold ${item.tone}`}>
+                {loading ? "\u2026" : item.value}
+              </div>
+            </div>
+          ))}
+        </div>
+        {loading ? (
+          <p className="text-sm text-[#738196]">Loading applications...</p>
+        ) : applications.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[#CBD7E6] p-6 text-center text-sm text-[#738196]">
+            No Student Invoice applications yet. Open the Student Invoice page to submit one.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {applications.slice(0, 5).map((app) => (
+              <div key={app.id} className="rounded-lg border border-[#E4EAF1] bg-[#F7F9FC] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-[#193452] break-all">{app.file_name}</span>
+                      {app.is_urgent && (
+                        <span className="inline-block shrink-0 rounded bg-[#B91C1C] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                          URGENT
+                        </span>
+                      )}
+                    </div>
+                    {app.is_urgent && app.urgency_reason && (
+                      <div className="text-xs text-[#991B1B]">
+                        Urgency reason: {app.urgency_reason}
+                      </div>
+                    )}
+                    <div className="text-xs text-[#738196]">
+                      Route: {app.route_label || "HOD then Instructor"}
+                    </div>
+                    {app.hod_name && (
+                      <div className="text-xs text-[#738196]">HOD: {app.hod_name}</div>
+                    )}
+                    {app.teacher_name && (
+                      <div className="text-xs text-[#738196]">Instructor: {app.teacher_name}</div>
+                    )}
+                  </div>
+                  <StatusPill status={app.status} />
+                </div>
+                {app.status === "Rejected" && app.rejection_note && (
+                  <div className="mt-2 text-xs text-[#991B1B]">Rejection note: {app.rejection_note}</div>
+                )}
+                <div className="mt-2 text-xs text-[#738196]">
+                  Submitted: {formatShortDate(app.created_at)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Recent Activities */}
       {summary?.recent_activities?.length > 0 && (

@@ -34,6 +34,7 @@ import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import ProposalReviewsPage from "./pages/ProposalReviewsPage";
 import ReportsPage from "./pages/ReportsPage";
+import ResearchRequestsPage from "./pages/ResearchRequestsPage";
 import RepositoryPage from "./pages/RepositoryPage";
 import ResearchGapPage from "./pages/ResearchGapPage";
 import SettingsPage from "./pages/SettingsPage";
@@ -77,12 +78,14 @@ function App() {
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
-            <Route path="/supervisor-requests" element={<SupervisorRequestsPage />} />
+            <Route path="/fyp-supervisor-request" element={<SupervisorRequestsPage />} />
+            <Route path="/research-requests" element={<ResearchRequestsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/portfolio" element={<PortfolioPage />} />
             <Route path="/settings" element={<SettingsPage />} />
 
             {/* Legacy redirects so old bookmarks keep working */}
+            <Route path="/supervisor-requests" element={<Navigate to="/fyp-supervisor-request" replace />} />
             <Route path="/analyze" element={<Navigate to="/novelty-checker" replace />} />
             <Route path="/papers" element={<Navigate to="/duplication-detector" replace />} />
 

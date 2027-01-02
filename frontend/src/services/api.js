@@ -299,11 +299,12 @@ export const authAdminApi = {
 
 export const invoicesApi = {
   list: () => apiRequest("/api/v1/invoices"),
-  submit: (file, route, note) => {
+  submit: (file, route, isUrgent = false, urgencyReason = "") => {
     const formData = new FormData();
     formData.append("file", file);
     if (route) formData.append("route", route);
-    if (note) formData.append("note", note);
+    formData.append("is_urgent", isUrgent ? "true" : "false");
+    if (isUrgent && urgencyReason) formData.append("urgency_reason", urgencyReason);
     return apiRequest("/api/v1/invoices/submit", { method: "POST", body: formData });
   },
   pending: () => apiRequest("/api/v1/invoices/pending"),
@@ -328,8 +329,19 @@ export const invoicesApi = {
 };
 
 export const approvalsApi = {
-  pending: () => apiRequest("/api/v1/approvals/pending"),
+  pending: (urgentOnly = false) =>
+    apiRequest(`/api/v1/approvals/pending${urgentOnly ? "?urgent_only=true" : ""}`),
   counts: () => apiRequest("/api/v1/approvals/counts"),
+  markUrgent: (id, reason) =>
+    apiRequest(`/api/v1/approvals/invoice/${id}/mark-urgent`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  urgentToInstructor: (id, reason) =>
+    apiRequest(`/api/v1/approvals/invoice/${id}/urgent-to-instructor`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   approve: (requestType, id) =>
     apiRequest(`/api/v1/approvals/${requestType}/${id}/approve`, { method: "POST" }),
   reject: (requestType, id, note) =>
@@ -342,10 +354,20 @@ export const approvalsApi = {
 };
 
 export const supervisorRequestsApi = {
-  list: () => apiRequest("/api/v1/supervisor-requests"),
-  options: () => apiRequest("/api/v1/supervisor-requests/options"),
+  list: () => apiRequest("/api/v1/fyp-supervisor-requests"),
+  options: () => apiRequest("/api/v1/fyp-supervisor-requests/options"),
   create: (payload) =>
-    apiRequest("/api/v1/supervisor-requests", {
+    apiRequest("/api/v1/fyp-supervisor-requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const researchRequestsApi = {
+  faculty: () => apiRequest("/api/v1/research-requests/faculty"),
+  list: () => apiRequest("/api/v1/research-requests"),
+  create: (payload) =>
+    apiRequest("/api/v1/research-requests", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

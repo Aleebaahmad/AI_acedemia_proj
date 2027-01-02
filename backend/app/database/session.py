@@ -148,6 +148,14 @@ def _migrate_sqlite_applications() -> None:
                     f"ALTER TABLE applications ADD COLUMN {column} INTEGER "
                     "REFERENCES instructors(id) ON DELETE SET NULL"
                 )
+        if "is_urgent" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE applications ADD COLUMN is_urgent BOOLEAN NOT NULL DEFAULT 0"
+            )
+        if "urgency_reason" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE applications ADD COLUMN urgency_reason TEXT"
+            )
 
 
 def _migrate_sqlite_supervisor_requests() -> None:

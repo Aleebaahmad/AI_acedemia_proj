@@ -21,6 +21,8 @@ class ApplicationOut(BaseModel):
     student_name: Optional[str] = None
     student_email: Optional[str] = None
     note: Optional[str] = None
+    is_urgent: bool = False
+    urgency_reason: Optional[str] = None
     status: str
     rejection_note: Optional[str] = None
     created_at: datetime

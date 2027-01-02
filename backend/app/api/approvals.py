@@ -5,15 +5,19 @@ that person: Student Invoice applications, FYP supervisor requests, and
 Research supervisor requests.
 """
 
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user
 from app.database.session import get_db
 from app.models.research import User
-from app.schemas.approvals import ApprovalCountsOut, ApprovalItemOut
+from app.schemas.approvals import (
+    ApprovalCountsOut,
+    ApprovalItemOut,
+    UrgentReasonRequest,
+)
 from app.schemas.invoices import ActionResponse, RejectRequest
 from app.services import approval_service
 
@@ -23,11 +27,18 @@ router = APIRouter(prefix="/api/v1/approvals", tags=["Approvals"])
 
 @router.get("/pending", response_model=List[ApprovalItemOut])
 def list_waiting_items(
+    urgent_only: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> List[ApprovalItemOut]:
-    """List items waiting for the signed-in HOD or instructor."""
-    return approval_service.list_waiting_items(db, current_user)
+    """List items waiting for the signed-in HOD or instructor.
+
+    Urgent items come first, then newest first. urgent_only=true keeps only
+    items marked urgent.
+    """
+    return approval_service.list_waiting_items(
+        db, current_user, urgent_only=urgent_only
+    )
 
 
 @router.get("/counts", response_model=ApprovalCountsOut)
@@ -37,6 +48,36 @@ def get_approver_counts(
 ) -> ApprovalCountsOut:
     """Count requests waiting for, approved by, and rejected by this approver."""
     return approval_service.get_approver_counts(db, current_user)
+
+
+@router.post("/invoice/{application_id}/mark-urgent", response_model=ActionResponse)
+def mark_invoice_urgent(
+    application_id: int,
+    payload: UrgentReasonRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ActionResponse:
+    """HOD marks a pending Student Invoice application as urgent."""
+    return approval_service.mark_invoice_urgent(
+        db, application_id, current_user, payload.reason
+    )
+
+
+@router.post(
+    "/invoice/{application_id}/urgent-to-instructor",
+    response_model=ActionResponse,
+)
+def send_invoice_urgent_to_instructor(
+    application_id: int,
+    payload: Optional[UrgentReasonRequest] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ActionResponse:
+    """HOD sends a new URGENT email to the instructor after HOD approval."""
+    reason = payload.reason if payload is not None else None
+    return approval_service.send_invoice_urgent_to_instructor(
+        db, application_id, current_user, reason
+    )
 
 
 @router.post("/{request_type}/{request_id}/approve", response_model=ActionResponse)
