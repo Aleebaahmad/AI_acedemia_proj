@@ -34,6 +34,9 @@ class ApprovalItemOut(BaseModel):
     updated_at: datetime
     waiting_for_me: bool = False
     awaiting_instructor: bool = False
+    approver_role: Optional[str] = None
+    supervisor_approved: bool = False
+    co_supervisor_approved: bool = False
 
 
 class ApprovalCountsOut(BaseModel):
@@ -50,6 +53,7 @@ class UrgentReasonRequest(BaseModel):
 class SupervisorRequestCreate(BaseModel):
     request_type: str = ""
     route: str = "instructor_only"
+    supervisor_id: Optional[int] = None
     instructor_id: Optional[int] = None
     co_supervisor_id: Optional[int] = None
     hod_id: Optional[int] = None
@@ -70,12 +74,15 @@ class SupervisorRequestOut(BaseModel):
     co_supervisor_name: Optional[str] = None
     co_supervisor_email: Optional[str] = None
     co_supervisor_type: Optional[str] = None
+    file_name: Optional[str] = None
     hod_id: Optional[int] = None
     hod_name: Optional[str] = None
     hod_email: Optional[str] = None
     message: str
     status: str
     rejection_note: Optional[str] = None
+    supervisor_approved: bool = False
+    co_supervisor_approved: bool = False
     student_name: Optional[str] = None
     student_email: Optional[str] = None
     created_at: datetime
@@ -93,6 +100,7 @@ class DirectoryEntryOut(BaseModel):
 
 class SupervisorOptionsOut(BaseModel):
     instructors: List[DirectoryEntryOut] = []
+    co_supervisors: List[DirectoryEntryOut] = []
     hods: List[DirectoryEntryOut] = []
 
 

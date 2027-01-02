@@ -193,24 +193,100 @@ def extract_text(filename: str, content: bytes) -> str:
 # Instructor directory matching
 # ---------------------------------------------------------------------------
 
-def _match_full_name(instructors: List[Instructor], text: str) -> Optional[Instructor]:
-    """Find the instructor whose full name appears in the text (case-insensitive)."""
-    normalized_text = _normalize_space(text)
-    matches: List[Instructor] = []
+INSTRUCTOR_CONTEXT_RE = re.compile(
+    r"\b(?:forwarded\s+to|addressed\s+to|course\s+instructor|instructor|"
+    r"teacher|supervisor|co[-\s]?supervisor|supervised\s+by|"
+    r"under\s+(?:the\s+)?supervision\s+of)\b",
+    re.IGNORECASE,
+)
+HOD_CONTEXT_RE = re.compile(
+    r"\b(?:hod|head\s+of\s+(?:the\s+)?department|chairman|chairperson)\b",
+    re.IGNORECASE,
+)
+
+
+def _segments(text: str) -> List[str]:
+    return [
+        _normalize_space(line)
+        for line in (text or "").splitlines()
+        if line.strip()
+    ]
+
+
+def _context_level(segments: List[str], index: int, pattern: re.Pattern) -> int:
+    """Return 2 for a label on the same line, 1 on a neighbour line, else 0."""
+    if pattern.search(segments[index]):
+        return 2
+    for pos in (index - 1, index + 1):
+        if 0 <= pos < len(segments) and pattern.search(segments[pos]):
+            return 1
+    return 0
+
+
+def _match_full_name(
+    instructors: List[Instructor],
+    text: str,
+    context_re: Optional[re.Pattern] = None,
+) -> Optional[Instructor]:
+    """Find the faculty member whose full name is named in the text.
+
+    Whole names only, with word boundaries. A shorter name that sits inside a
+    longer matched name is ignored. When several names appear, a name in an
+    addressee/label context wins, then the longest name, then the earliest one.
+    """
+    segments = _segments(text)
+    if not segments:
+        return None
+    candidates = []
     for instructor in instructors:
         name = _normalize_space(instructor.name)
-        if name and name in normalized_text:
-            matches.append(instructor)
-    if not matches:
+        if not name:
+            continue
+        pattern = re.compile(
+            r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])"
+        )
+        for index, segment in enumerate(segments):
+            for found in pattern.finditer(segment):
+                candidates.append(
+                    (
+                        instructor,
+                        index,
+                        found.start(),
+                        found.end(),
+                        _context_level(segments, index, context_re)
+                        if context_re
+                        else 0,
+                    )
+                )
+    if not candidates:
         return None
-    matches.sort(key=lambda item: len(_normalize_space(item.name)), reverse=True)
-    return matches[0]
+    # Drop a match that overlaps a longer matched name (a short name that is
+    # part of another faculty member's full name).
+    candidates.sort(key=lambda item: (-(item[3] - item[2]), item[1], item[2]))
+    kept = []
+    occupied = {}
+    for item in candidates:
+        spans = occupied.setdefault(item[1], [])
+        if any(item[2] < end and start < item[3] for start, end in spans):
+            continue
+        spans.append((item[2], item[3]))
+        kept.append(item)
+    preferred = [item for item in kept if item[4]] or kept
+    preferred.sort(
+        key=lambda item: (
+            -item[4],
+            -len(_normalize_space(item[0].name)),
+            item[1],
+            item[2],
+        )
+    )
+    return preferred[0][0]
 
 
 def match_hod(db: Session, text: str) -> Optional[Instructor]:
     """Find the HOD whose full name appears in the document text."""
     hods = db.query(Instructor).filter(Instructor.role == "hod").all()
-    return _match_full_name(hods, text)
+    return _match_full_name(hods, text, HOD_CONTEXT_RE)
 
 
 def match_teacher(
@@ -229,10 +305,10 @@ def match_teacher(
     )
     if exclude_id is not None:
         others = [item for item in teachers if item.id != exclude_id]
-        match = _match_full_name(others, text)
+        match = _match_full_name(others, text, INSTRUCTOR_CONTEXT_RE)
         if match is not None:
             return match
-    return _match_full_name(teachers, text)
+    return _match_full_name(teachers, text, INSTRUCTOR_CONTEXT_RE)
 
 
 def match_teacher_name(db: Session, teacher_name: Optional[str]) -> Optional[Instructor]:
@@ -250,7 +326,10 @@ def match_teacher_name(db: Session, teacher_name: Optional[str]) -> Optional[Ins
         name = _normalize_space(instructor.name)
         if not name:
             continue
-        if query in name or name in query:
+        pattern = re.compile(
+            r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])"
+        )
+        if pattern.search(query):
             if best is None or len(name) > len(_normalize_space(best.name)):
                 best = instructor
     return best

@@ -172,6 +172,21 @@ def _migrate_sqlite_supervisor_requests() -> None:
                 "ALTER TABLE supervisor_requests ADD COLUMN co_supervisor_id INTEGER "
                 "REFERENCES instructors(id) ON DELETE SET NULL"
             )
+        additions = [
+            (
+                "approved_by_co_supervisor",
+                "INTEGER REFERENCES instructors(id) ON DELETE SET NULL",
+            ),
+            ("file_name", "VARCHAR(255)"),
+            ("file_path", "VARCHAR(500)"),
+            ("file_size", "INTEGER"),
+        ]
+        if columns:
+            for col_name, col_def in additions:
+                if col_name not in columns:
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE supervisor_requests ADD COLUMN {col_name} {col_def}"
+                    )
 
 
 def _migrate_sqlite_users() -> None:

@@ -20,7 +20,6 @@ import {
   IconLayers,
   IconLogOut,
   IconMenu,
-  IconMessage,
   IconReceipt,
   IconSettings,
   IconShield,
@@ -41,12 +40,12 @@ const STUDENT_NAV = [
   ]},
   { group: "Discovery & AI", items: [
     { to: "/repository", label: "Previous FYP Repository", icon: IconArchive },
+    { to: "/fyp-faculty", label: "FYP Faculty", icon: IconUsers },
     { to: "/research-gaps", label: "Research Gap Explorer", icon: IconCompass },
     { to: "/assistant", label: "AI Research Assistant", icon: IconBot },
   ]},
   { group: "Academic Records", items: [
     { to: "/reports", label: "My Reports", icon: IconFileText },
-    { to: "/feedback", label: "Student Voice", icon: IconMessage },
     { to: "/fyp-supervisor-request", label: "FYP Supervisor Request", icon: IconUserCheck },
     { to: "/research-requests", label: "Research Request", icon: IconBook },
     { to: "/invoices", label: "Student Invoices", icon: IconReceipt },
@@ -69,16 +68,16 @@ function buildFacultyNav(user) {
       { to: "/faculty/supervision", label: "Supervision Workspace", icon: IconBook },
       { to: "/faculty/progress", label: "Project Progress", icon: IconLayers },
     ]},
-    { group: "Intelligence & Voice", items: [
+    { group: "Intelligence", items: [
       ...(dept ? [{ to: "/batch", label: "Department Duplication Monitor", icon: IconCopyCheck }] : []),
       { to: "/faculty/analytics", label: "Research Analytics", icon: IconBarChart },
-      ...(dept ? [{ to: "/feedback", label: "Student Voice Intelligence", icon: IconMessage }] : []),
       { to: "/reports", label: "Reports", icon: IconFileText },
     ]},
     { group: "Administration", items: [
       { to: "/approvals", label: "Invoice & Request Approvals", icon: IconReceipt },
       { to: "/faculty/decisions", label: "Decision History", icon: IconHistory },
       { to: "/faculty/directory", label: "Faculty Directory", icon: IconUsers },
+      { to: "/fyp-faculty", label: "FYP Faculty", icon: IconUsers },
       ...(admin ? [{ to: "/admin", label: "Users & Roles", icon: IconShield }] : []),
     ]},
     { group: "Account", items: [

@@ -20,7 +20,7 @@ import FacultyAnalyticsPage from "./pages/FacultyAnalyticsPage";
 import FacultyDashboardPage from "./pages/FacultyDashboardPage";
 import FacultyDirectoryPage from "./pages/FacultyDirectoryPage";
 import FacultyStudentsPage from "./pages/FacultyStudentsPage";
-import FeedbackPage from "./pages/FeedbackPage";
+import FypFacultyPage from "./pages/FypFacultyPage";
 import HomePage from "./pages/HomePage";
 import InvoiceActionPage from "./pages/InvoiceActionPage";
 import InvoicesPage from "./pages/InvoicesPage";
@@ -68,10 +68,10 @@ function App() {
             <Route path="/novelty-checker" element={<NoveltyCheckerPage />} />
             <Route path="/duplication-detector" element={<DuplicationDetectorPage />} />
             <Route path="/repository" element={<RepositoryPage />} />
+            <Route path="/fyp-faculty" element={<FypFacultyPage />} />
             <Route path="/research-gaps" element={<ResearchGapPage />} />
             <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/feedback" element={<FeedbackPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/fyp-supervisor-request" element={<SupervisorRequestsPage />} />
             <Route path="/research-requests" element={<ResearchRequestsPage />} />

@@ -107,7 +107,14 @@ export default function InvoiceActionPage() {
             <div className="space-y-4">
               <div>
                 <h1 className="text-lg font-semibold text-[#193452]">
-                  {typeLabel} · {info.step === "hod" ? "HOD approval" : `${instructorLabel} approval`}
+                  {typeLabel} ·{" "}
+                  {info.step === "hod"
+                    ? "HOD approval"
+                    : info.step === "supervisor"
+                    ? "Supervisor approval"
+                    : info.step === "co_supervisor"
+                    ? "Co-supervisor approval"
+                    : `${instructorLabel} approval`}
                 </h1>
                 <p className="mt-1 text-sm text-[#738196]">{info.message}</p>
               </div>
